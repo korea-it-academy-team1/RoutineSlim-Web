@@ -1,0 +1,291 @@
+import { getApiConfig } from "../../../shared/api/apiConfig";
+import * as subscriptionsApi from "../../subscriptions/api/subscriptionsApi";
+import * as reportsApi from "../../reports/api/reportsApi";
+import * as paymentsApi from "../api/paymentsApi";
+import MonthlySpendingChart from "../../../shared/components/charts/MonthlySpendingChart";
+import { exportCsv } from "../../../shared/lib/csvExport";
+import React, { useEffect, useState, useRef } from "react";
+import { formatWon, getTodayDate } from "../../../shared/lib/format";
+export default function PaymentHistoryPage() {
+  const readOnly = getApiConfig().mode === "server-dev";
+  const loadVersion = useRef(0);
+  const [subscriptions, setSubscriptions] = useState([]);
+  useEffect(() => {
+    if (readOnly) return;
+    let active = true;
+    subscriptionsApi
+      .getSubscriptions()
+      .then((rows) => {
+        if (active) setSubscriptions(rows);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [readOnly]);
+  const [monthlyReport, setMonthlyReport] = useState(null);
+  const [editing, setEditing] = useState(null),
+    [busy, setBusy] = useState(false),
+    [subscriptionId, setSubscriptionId] = useState(null),
+    [month, setMonth] = useState(getTodayDate().slice(0, 7)),
+    [paymentResult, setPaymentResult] = useState(null),
+    [loading, setLoading] = useState(true),
+    [description, setDescription] = useState(""),
+    [amount, setAmount] = useState(""),
+    [paidOn, setPaidOn] = useState(getTodayDate()),
+    [error, setError] = useState("");
+  const items = paymentResult?.month === month ? paymentResult.rows : null;
+  const total = items ? formatWon(items.reduce((sum, x) => sum + x.amount, 0)) : "—";
+  const report = monthlyReport?.month === month ? monthlyReport : null;
+  async function load() {
+    const version = ++loadVersion.current;
+    setLoading(true);
+    setError("");
+    const reportRequest = reportsApi.getMonthlyReport(month).then(
+      (value) => ({ month, history: value.history }),
+      () => ({ month, history: null }),
+    );
+    void reportRequest.then((value) => {
+      if (version === loadVersion.current) setMonthlyReport(value);
+    });
+    try {
+      const rows = await paymentsApi.getPayments(month);
+      if (version === loadVersion.current) setPaymentResult({ month, rows });
+    } catch (e) {
+      if (version === loadVersion.current) {
+        setPaymentResult(null);
+        setError(e.message);
+      }
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+    return () => {
+      loadVersion.current++;
+    };
+  }, [month]);
+  async function save(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await paymentsApi.savePayment(editing, subscriptionId, description, amount, paidOn);
+      setEditing(null);
+      setSubscriptionId(null);
+      setDescription("");
+      setAmount("");
+      if (month !== paidOn.slice(0, 7)) setMonth(paidOn.slice(0, 7));
+      else await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(id) {
+    if (busy || !confirm("결제 내역을 삭제할까요?")) return;
+    setBusy(true);
+    try {
+      await paymentsApi.deletePayment(id);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section>
+      <div className="heading">
+        <h1>실제 결제 내역</h1>
+        <p>
+          {readOnly
+            ? "등록된 결제일과 금액으로 생성된 청구 기록입니다. 카드나 계좌의 출금 여부는 확인하지 않습니다."
+            : "예상 구독료와 별도로 실제 지출을 기록합니다."}
+        </p>
+      </div>
+      <div className="stats budget-stats">
+        <article className="stat">
+          <span>선택 월 실제 지출</span>
+          <strong>{total}</strong>
+        </article>
+        <article className="stat">
+          <span>결제 기록</span>
+          <strong>{items ? `${items.length}건` : "—"}</strong>
+        </article>
+        <article className="stat">
+          <span>연결된 구독 결제</span>
+          <strong>{items ? `${items.filter((x) => x.subscriptionId).length}건` : "—"}</strong>
+        </article>
+      </div>
+      <section className="panel">
+        <div className="panel-heading">
+          <h2>월별 지출 추이</h2>
+          <span className="muted">최근 6개월</span>
+        </div>
+        {Array.isArray(report?.history) ? (
+          <MonthlySpendingChart history={report.history} />
+        ) : (
+          <p className="muted">
+            {report ? "월별 지출 추이를 불러오지 못했습니다." : "지출 추이를 불러오는 중입니다."}
+          </p>
+        )}
+      </section>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {readOnly && (
+        <p className="muted">
+          현재 서버는 청구 기록 조회를 제공합니다. 결제 기록 추가·수정·삭제는 지원하지 않습니다.
+        </p>
+      )}
+      {!readOnly && (
+        <div className="panel">
+          <h2>{editing ? "결제 기록 수정" : "결제 기록 추가"}</h2>
+          <form className="form-grid" onSubmit={save}>
+            <label>
+              연결할 구독
+              <select
+                aria-label="연결할 구독"
+                value={subscriptionId || ""}
+                onChange={(e) => {
+                  const selected = subscriptions.find((item) => String(item.id) === e.target.value);
+                  setSubscriptionId(selected?.id ?? null);
+                }}
+              >
+                <option value="">연결 안 함</option>
+                {subscriptions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              결제 항목
+              <input
+                required
+                maxLength={150}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+            <label>
+              금액
+              <input
+                required
+                type="number"
+                min="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </label>
+            <label>
+              결제 날짜
+              <input
+                required
+                type="date"
+                value={paidOn}
+                onChange={(e) => setPaidOn(e.target.value)}
+              />
+            </label>
+            <div className="form-actions">
+              <button className="primary" disabled={busy}>
+                {editing ? "수정 저장" : "등록"}
+              </button>
+              {editing && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditing(null);
+                    setDescription("");
+                    setAmount("");
+                    setSubscriptionId(null);
+                  }}
+                >
+                  취소
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+      <div className="panel">
+        <div className="panel-heading">
+          <h2>월별 내역 · {total}</h2>
+          <div className="panel-tools">
+            <button
+              className="secondary small"
+              disabled={!items?.length || loading}
+              onClick={() =>
+                exportCsv(
+                  `routineslim-payments-${month}.csv`,
+                  ["결제 항목", "금액", "결제일"],
+                  items.map((x) => [x.description, x.amount, x.paidOn]),
+                )
+              }
+            >
+              CSV 내보내기
+            </button>
+            <input
+              aria-label="결제 조회 월"
+              type="month"
+              value={month}
+              disabled={busy}
+              onChange={(e) => {
+                if (e.target.value) setMonth(e.target.value);
+              }}
+            />
+          </div>
+        </div>
+        {items?.length ? (
+          items.map((x) => (
+            <div className="item" key={x.id}>
+              <div>
+                <b>{x.description}</b>
+                <p className="muted">{x.paidOn}</p>
+              </div>
+              <strong>{formatWon(x.amount)}</strong>
+              {!readOnly && (
+                <>
+                  <button
+                    className="secondary small"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditing(x.id);
+                      setSubscriptionId(x.subscriptionId);
+                      setDescription(x.description);
+                      setAmount(String(x.amount));
+                      setPaidOn(x.paidOn);
+                    }}
+                  >
+                    수정
+                  </button>
+                  <button className="danger small" disabled={busy} onClick={() => remove(x.id)}>
+                    삭제
+                  </button>
+                </>
+              )}
+            </div>
+          ))
+        ) : items ? (
+          <p className="muted">해당 월의 결제 내역이 없습니다.</p>
+        ) : loading ? (
+          <p role="status">결제 내역을 불러오는 중입니다.</p>
+        ) : (
+          <button type="button" className="secondary small" onClick={load}>
+            다시 불러오기
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
