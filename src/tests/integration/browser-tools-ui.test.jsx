@@ -8,6 +8,10 @@ import { apiRequest } from "../../shared/api/apiClient";
 import { downloadFile } from "../../shared/lib/downloadFile";
 vi.mock("../../shared/api/apiClient", () => ({ apiRequest: vi.fn() }));
 vi.mock("../../shared/lib/downloadFile", () => ({ downloadFile: vi.fn() }));
+vi.mock("../../shared/lib/format", async () => {
+  const actual = await vi.importActual("../../shared/lib/format");
+  return { ...actual, getTodayDate: () => "2026-11-29" };
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -78,7 +82,7 @@ it("exports the whole selected month as calendar events after loading", async ()
   render(<PaymentCalendarPage />);
   const button = screen.getByRole("button", { name: "캘린더 파일 내보내기 (.ics)" });
   expect(button.disabled).toBe(true);
-  await screen.findByText("2026-11-20 · 영상 · 예정");
+  await screen.findByText("2026-11-20 · 영상 · 결제일 경과 · 청구 기록 없음");
   fireEvent.click(button);
   expect(downloadFile).toHaveBeenCalledTimes(1);
   expect(downloadFile.mock.calls[0][1]).toContain("DTSTART;VALUE=DATE:20261120");
@@ -103,4 +107,21 @@ it("does not display an unknown plan price as a free subscription", async () => 
   render(<SubscriptionComparisonPage />);
   await screen.findByText("요금 정보 없음");
   expect(screen.queryByText("0원")).toBeNull();
+});
+
+it("shows the whole month's recorded and remaining amounts beneath the calendar", async () => {
+  apiRequest.mockResolvedValue([
+    { date: "2026-11-15", amount: 29700, projected: false },
+    { date: "2026-11-30", amount: 22000, projected: true },
+    { date: "2026-11-29", amount: 1000, projected: true },
+    { date: "2026-11-20", amount: 55000, projected: true },
+  ]);
+  render(<PaymentCalendarPage />);
+  const summary = screen.getByRole("region", { name: "11월 총지출 예상액" });
+  await within(summary).findByText("51,700원");
+  expect(within(summary).getByText("29,700원")).toBeTruthy();
+  expect(within(summary).getByText("22,000원")).toBeTruthy();
+  expect(within(summary).getByText(/청구 기록이 없는 56,000원/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "11월 15일 결제 1건" }));
+  expect(within(summary).getByText("51,700원")).toBeTruthy();
 });

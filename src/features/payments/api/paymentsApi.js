@@ -1,7 +1,11 @@
 import { apiRequest } from "../../../shared/api/apiClient";
 
 export function getCalendarEvents(year, m) {
-  return apiRequest(`/api/v1/calendar/events?year=${year}&month=${Number(m)}`);
+  return apiRequest(getCalendarEventsPath(year, m));
+}
+
+export function getCalendarEventsPath(year, month) {
+  return `/api/v1/calendar/events?year=${year}&month=${Number(month)}`;
 }
 
 export function getPayments(month) {
@@ -17,4 +21,8 @@ export function savePayment(editing, subscriptionId, description, amount, paidOn
 
 export function deletePayment(id) {
   return apiRequest("/api/v1/payments/" + id, { method: "DELETE" });
+}
+
+export function getMonthlyPaymentSummary(month) {
+  return apiRequest("/api/v1/payments/summary?month=" + encodeURIComponent(month));
 }

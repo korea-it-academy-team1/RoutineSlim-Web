@@ -59,7 +59,7 @@ export function buildCalendar(events, now = new Date()) {
     end.setUTCDate(end.getUTCDate() + 1);
     const amount = Number(event.amount);
     if (!Number.isFinite(amount) || amount < 0) throw new Error("일정 금액이 올바르지 않습니다.");
-    const status = event.projected === false ? "결제 완료" : "결제 예정";
+    const status = event.projected === false ? "청구 기록" : "결제 예정";
     lines.push(
       "BEGIN:VEVENT",
       `UID:routineslim-${encodeURIComponent(String(event.subscriptionId ?? event.name))}-${compact(start)}-${occurrence}@routineslim.local`,

@@ -527,10 +527,18 @@
   min-width: 0;
   gap: 8px;
 }
-.layout .spending-bar-column > small {
-  font-size: 8px;
-  color: #a49bb5;
-  white-space: nowrap;
+.layout button.spending-bar-column {
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+.layout button.spending-bar-column:hover {
+  background: #f5efff;
+}
+.layout button.spending-bar-column:focus-visible {
+  outline: 2px solid #7047ff;
+  outline-offset: 2px;
 }
 .layout .spending-bar-track {
   height: 125px;
@@ -883,9 +891,6 @@
     gap: 5px;
     padding-left: 0;
     padding-right: 0;
-  }
-  .layout .spending-bar-column > small {
-    font-size: 7px;
   }
   .layout .table-actions {
     flex-wrap: wrap;
@@ -1269,4 +1274,141 @@
     padding: 10px;
     font-size: 10px;
   }
+}
+
+.layout .spending-bar-column > .spending-bar-values {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: clamp(9px, 1.4vw, 12px);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.layout .spending-bar-values .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.layout .spending-bar-column--comparison > .spending-bar-values {
+  min-height: calc(2.4em + 2px);
+}
+
+.layout .spending-recorded-value {
+  color: #5634be;
+}
+
+.layout .spending-bar-values > span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: #7952f4;
+}
+
+.layout .spending-bar-values > .spending-upcoming-value::before {
+  background: #a3a9b6;
+}
+
+@media (max-width: 520px) {
+  .layout .spending-bar-values > span::before {
+    display: none;
+  }
+}
+
+.layout .spending-bar-column--comparison .spending-bar-track {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+.layout .spending-bar-track .spending-upcoming-bar,
+.layout .spending-chart-legend span:nth-child(2)::before {
+  background: #a3a9b6;
+}
+
+.layout .spending-upcoming-value {
+  color: #576173;
+}
+
+.layout .spending-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.layout .spending-chart-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: #7952f4;
+}
+
+.layout .spending-bar-column--comparison .spending-bar-track i {
+  border-radius: 0;
+}
+
+.layout .calendar-spending-summary {
+  margin-top: 20px;
+}
+
+.layout .calendar-spending-summary .panel-heading > strong {
+  color: #37265a;
+  font-size: clamp(18px, 4vw, 25px);
+  white-space: nowrap;
+}
+
+.layout .calendar-spending-track {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #a3a9b6;
+}
+
+.layout .calendar-spending-track:empty {
+  background: #eef0f5;
+}
+
+.layout .calendar-spending-track span {
+  display: block;
+  height: 100%;
+  background: #7952f4;
+}
+
+.layout .calendar-spending-values {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 14px 0 0;
+}
+
+.layout .calendar-spending-values dt::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: #7952f4;
+}
+
+.layout .calendar-spending-values > div:nth-child(2) dt::before {
+  background: #a3a9b6;
+}
+
+.layout .calendar-spending-values dd {
+  margin: 4px 0 0;
+  font-weight: 700;
 }

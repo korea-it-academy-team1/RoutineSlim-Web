@@ -20,7 +20,7 @@ export default function MonthlyReportPage({ navigate }) {
     <section className="feature-page">
       <Heading
         title="월간 결산"
-        description="실제 지출은 등록된 결제일과 금액으로 생성된 청구 기록의 합계입니다. 카드나 계좌의 출금 여부는 확인하지 않습니다."
+        description="청구 기록 합계는 등록된 결제일과 금액으로 생성된 청구 기록의 합계입니다. 카드나 계좌의 출금 여부는 확인하지 않습니다."
       >
         <input
           aria-label="결산 월"
@@ -37,7 +37,7 @@ export default function MonthlyReportPage({ navigate }) {
           onClick={() =>
             exportCsv(
               "RoutineSlim-" + month + ".csv",
-              ["카테고리", "실제 지출"],
+              ["카테고리", "청구 기록 합계"],
               resourceData.categories.map((x) => [x.category, x.amount]),
             )
           }
@@ -82,9 +82,9 @@ export default function MonthlyReportPage({ navigate }) {
           </div>
           <Stats
             items={[
-              ["선택 월 실제 지출", formatWon(resourceData.total)],
+              ["선택 월 청구 기록 합계", formatWon(resourceData.total)],
               [
-                "이전 달 실제 지출",
+                "이전 달 청구 기록 합계",
                 resourceData.hasPrevious ? formatWon(resourceData.previousTotal) : "기록 없음",
               ],
               ["결제 기록", resourceData.paymentCount + "건"],
@@ -92,7 +92,7 @@ export default function MonthlyReportPage({ navigate }) {
           />
           <div className="feature-split">
             <section className="panel">
-              <h2>최근 6개월 실제 지출</h2>
+              <h2>최근 6개월 청구 기록 합계</h2>
               <MonthlySpendingChart history={resourceData.history} />
               <p className="muted">결제 기록이 없는 달은 합계가 0원으로 표시됩니다.</p>
             </section>

@@ -1,10 +1,12 @@
+import { useSpendingSchedule } from "../../payments/hooks/useSpendingSchedule";
 import * as reportsApi from "../../reports/api/reportsApi";
 import * as savingsApi from "../../savings/api/savingsApi";
 import * as subscriptionsApi from "../../subscriptions/api/subscriptionsApi";
 import React, { useEffect, useRef, useState } from "react";
 import { isBillableStatus } from "../../../shared/lib/subscriptionRules";
 import { SUBSCRIPTION_STATUS_LABELS } from "../../subscriptions/utils/subscriptionStatus";
-import { formatWon } from "../../../shared/lib/format";
+import { getMonthlyPaymentSummary } from "../../payments/api/paymentsApi";
+import { formatWon, getTodayDate } from "../../../shared/lib/format";
 import ServiceBadge from "../../subscriptions/components/ServiceBadge";
 import MonthlySpendingChart from "../../../shared/components/charts/MonthlySpendingChart";
 export default function DashboardPage({ navigate }) {
@@ -13,19 +15,22 @@ export default function DashboardPage({ navigate }) {
   const [error, setError] = useState("");
   const loadVersion = useRef(0);
   const loadingDashboard = useRef(false);
+  const reportMonth = useRef(null);
   async function loadDashboard() {
     loadingDashboard.current = true;
     const version = ++loadVersion.current;
     setLoading(true);
     setError("");
+    const month = getTodayDate().slice(0, 7);
     const results = await Promise.allSettled([
       reportsApi.getExpenseSummary(),
       savingsApi.getSavingsSummary(),
       subscriptionsApi.getSubscriptions(),
-      reportsApi.getCurrentMonthlyReport(),
+      reportsApi.getMonthlyReport(month),
     ]);
     if (version !== loadVersion.current) return;
     const values = results.map((result) => (result.status === "fulfilled" ? result.value : null));
+    reportMonth.current = values[3] ? month : null;
     setData({
       expense: values[0],
       savings: values[1],
@@ -71,8 +76,41 @@ export default function DashboardPage({ navigate }) {
           },
       );
     }, 5000);
+    let checkingPayments = false;
+    const paymentTimer = window.setInterval(async () => {
+      if (document.hidden || loadingDashboard.current || checkingPayments) return;
+      const month = getTodayDate().slice(0, 7);
+      if (reportMonth.current !== month) {
+        void loadDashboard();
+        return;
+      }
+      checkingPayments = true;
+      const version = loadVersion.current;
+      try {
+        const summary = await getMonthlyPaymentSummary(month);
+        const total = summary?.total ?? summary?.actualPaid;
+        if (version !== loadVersion.current || !Number.isFinite(total)) return;
+        setData((current) => {
+          if (!current?.report || !Array.isArray(current.report.history)) return current;
+          const history = current.report.history.filter((entry) => entry.month !== month);
+          return {
+            ...current,
+            report: {
+              ...current.report,
+              total,
+              history: [...history, { month, amount: total }].slice(-6),
+            },
+          };
+        });
+      } catch {
+        // Keep the last successful report visible during a temporary connection failure.
+      } finally {
+        checkingPayments = false;
+      }
+    }, 30000);
     return () => {
       loadVersion.current++;
+      window.clearInterval(paymentTimer);
       window.clearInterval(timer);
       window.removeEventListener("routineslim:subscriptions", loadDashboard);
       window.removeEventListener("focus", loadDashboard);
@@ -81,6 +119,10 @@ export default function DashboardPage({ navigate }) {
   const displayAmount = (value) => (value == null ? "—" : formatWon(value));
   const currentSubscriptions = data?.subscriptions?.filter((item) => isBillableStatus(item.status));
   const count = data?.expense?.subscriptionCount ?? currentSubscriptions?.length;
+  const month = getTodayDate().slice(0, 7);
+  const history = Array.isArray(data?.report?.history) ? data.report.history : [];
+  const { schedule, scheduleError } = useSpendingSchedule(history);
+  const recordedTotal = history.find((entry) => entry.month === month)?.amount;
   return (
     <section className="dashboard-page">
       <div className="heading dashboard-heading">
@@ -118,7 +160,7 @@ export default function DashboardPage({ navigate }) {
           <div className="stats">
             <article className="stat">
               <span>
-                월 예상 구독료 <i>₩</i>
+                현재 구독 월 예상액 <i>₩</i>
               </span>
               <strong>{displayAmount(data.expense?.monthlyTotal)}</strong>
               <small>등록한 구독의 월 환산 금액</small>
@@ -223,7 +265,7 @@ export default function DashboardPage({ navigate }) {
           </section>
           <section className="panel">
             <div className="panel-heading">
-              <h2>월별 실제 지출</h2>
+              <h2>월별 청구 기록과 결제 예정액</h2>
               <button className="text-action" onClick={() => navigate("monthly")}>
                 월간 결산 보기 →
               </button>
@@ -232,15 +274,23 @@ export default function DashboardPage({ navigate }) {
               RoutineSlim이 등록된 결제일과 금액으로 만든 청구 기록의 월별 합계입니다. 카드나
               계좌에서 실제로 출금된 금액은 확인하지 않습니다.
             </p>
+            <p>
+              <strong>
+                {Number(month.slice(5))}월 청구 기록 합계 · {displayAmount(recordedTotal)}
+              </strong>
+            </p>
+            {scheduleError && <p className="muted">결제 예정액을 불러오지 못했습니다.</p>}
             {data.report ? (
               <MonthlySpendingChart
-                history={Array.isArray(data.report.history) ? data.report.history : []}
+                history={history}
+                schedule={schedule}
+                onMonthSelect={(selectedMonth) => navigate("payments", selectedMonth)}
               />
             ) : (
               <p className="muted">
                 {data.reportUnavailable
-                  ? "연결된 서버에서 실제 지출 내역을 조회할 수 없습니다."
-                  : "실제 지출 내역을 불러오지 못했습니다."}
+                  ? "연결된 서버에서 청구 기록을 조회할 수 없습니다."
+                  : "청구 기록을 불러오지 못했습니다."}
               </p>
             )}
           </section>

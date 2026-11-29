@@ -1,10 +1,17 @@
+import { calendarSpendingStatus, summarizeCalendarSpending } from "../utils/calendarSpending";
 import { exportCalendar } from "../utils/calendarExport";
 import * as paymentsApi from "../api/paymentsApi";
 import React, { useEffect, useState } from "react";
 import { formatWon, getTodayDate } from "../../../shared/lib/format";
+const statusLabels = {
+  recorded: "청구 기록",
+  overdue: "결제일 경과 · 청구 기록 없음",
+  upcoming: "예정",
+};
+
 export default function PaymentCalendarPage() {
   const [month, setMonth] = useState(getTodayDate().slice(0, 7)),
-    [events, setEvents] = useState([]),
+    [result, setResult] = useState(null),
     [selected, setSelected] = useState(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
@@ -13,19 +20,22 @@ export default function PaymentCalendarPage() {
     let active = true;
     setLoading(true);
     setExportError("");
-    setEvents([]);
+    setError("");
     setSelected(null);
     const [year, m] = month.split("-");
     paymentsApi
       .getCalendarEvents(year, m)
       .then((value) => {
         if (active) {
-          setEvents(value);
+          setResult({ month, events: value });
           setError("");
         }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) {
+          setResult(null);
+          setError(e.message);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -34,10 +44,15 @@ export default function PaymentCalendarPage() {
       active = false;
     };
   }, [month]);
+  const loaded = result?.month === month && Array.isArray(result.events);
+  const events = loaded ? result.events : [];
   const [year, m] = month.split("-").map(Number),
     offset = new Date(year, m - 1, 1).getDay(),
     days = new Date(year, m, 0).getDate(),
     shown = selected ? events.filter((x) => x.date === selected) : events;
+  const today = getTodayDate();
+  const totals = summarizeCalendarSpending(events, month, today);
+  const monthlyTotal = totals.recorded + totals.upcoming;
   function shift(amount) {
     const date = new Date(year, m - 1 + amount, 1);
     setMonth(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`);
@@ -47,21 +62,18 @@ export default function PaymentCalendarPage() {
       <div className="heading">
         <h1>결제 캘린더</h1>
         <p>
-          지난달은 실제 청구, 이번 달은 실제 청구와 남은 예정, 다음 달부터는 예정 결제를 표시합니다.
+          지난달까지는 저장된 청구 기록, 이번 달은 청구 기록과 남은 결제 예정일, 다음 달부터는 결제
+          예정일을 표시합니다.
         </p>
       </div>
       <div className="stats budget-stats">
         <article className="stat">
-          <span>선택 월 결제 합계</span>
-          <strong>{formatWon(events.reduce((sum, x) => sum + x.amount, 0))}</strong>
-        </article>
-        <article className="stat">
           <span>결제 일정</span>
-          <strong>{events.length}건</strong>
+          <strong>{loaded ? `${events.length}건` : "—"}</strong>
         </article>
         <article className="stat">
           <span>결제일</span>
-          <strong>{new Set(events.map((x) => x.date)).size}일</strong>
+          <strong>{loaded ? `${new Set(events.map((x) => x.date)).size}일` : "—"}</strong>
         </article>
       </div>
       <section className="panel">
@@ -160,13 +172,13 @@ export default function PaymentCalendarPage() {
         </div>
         {loading ? (
           <p>불러오는 중...</p>
-        ) : shown.length ? (
+        ) : error ? null : shown.length ? (
           shown.map((x, i) => (
             <div className="item" key={`${x.subscriptionId}-${x.date}-${i}`}>
               <div>
                 <b>{x.name}</b>
                 <p className="muted">
-                  {x.date} · {x.category} · {x.projected === false ? "결제 완료" : "예정"}
+                  {x.date} · {x.category} · {statusLabels[calendarSpendingStatus(x, today)]}
                 </p>
               </div>
               <strong>{formatWon(x.amount)}</strong>
@@ -174,6 +186,35 @@ export default function PaymentCalendarPage() {
           ))
         ) : (
           <p className="muted">선택한 {selected ? "날짜" : "달"}의 결제 항목이 없습니다.</p>
+        )}
+      </section>
+      <section
+        className="panel calendar-spending-summary"
+        aria-labelledby="calendar-spending-title"
+      >
+        <div className="panel-heading">
+          <h2 id="calendar-spending-title">{m}월 총지출 예상액</h2>
+          <strong>{loaded ? formatWon(monthlyTotal) : "—"}</strong>
+        </div>
+        <div className="calendar-spending-track" aria-hidden="true">
+          {monthlyTotal > 0 && (
+            <span style={{ width: `${(totals.recorded / monthlyTotal) * 100}%` }} />
+          )}
+        </div>
+        <dl className="calendar-spending-values">
+          <div>
+            <dt>저장된 청구액</dt>
+            <dd>{loaded ? formatWon(totals.recorded) : "—"}</dd>
+          </div>
+          <div>
+            <dt>미지출 예정액 · 내일부터</dt>
+            <dd>{loaded ? formatWon(totals.upcoming) : "—"}</dd>
+          </div>
+        </dl>
+        {loaded && totals.overdue > 0 && (
+          <p className="muted">
+            오늘까지 청구 기록이 없는 {formatWon(totals.overdue)}은 예상액과 별도로 표시합니다.
+          </p>
         )}
       </section>
     </section>

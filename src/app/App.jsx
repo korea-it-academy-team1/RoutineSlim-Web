@@ -177,7 +177,7 @@ export default function App() {
       content = <SubscriptionsPage onDetails={(id) => navigate("subscription-detail", id)} />;
       break;
     case "payments":
-      content = <PaymentHistoryPage />;
+      content = <PaymentHistoryPage key={route.id} initialMonth={route.id} />;
       break;
     case "community":
       content = <CommunityPage user={user} initialPostId={route.id} />;

@@ -63,8 +63,9 @@ export default function AboutPage({ user, navigate }) {
       <section className="panel">
         <h2>내 데이터로 직접 관리하세요.</h2>
         <p className="muted">
-          실제 지출은 기록한 결제 내역으로 계산합니다. 금융 계좌에서 자동으로 거래를 가져오거나
-          구독을 대신 해지하지 않습니다. 구독 비교 요금은 등록된 출처와 수정일을 확인해주세요.
+          청구 기록 합계는 RoutineSlim에 저장된 결제 내역으로 계산합니다. 금융 계좌에서 자동으로
+          거래를 가져오거나 구독을 대신 해지하지 않습니다. 구독 비교 요금은 등록된 출처와 수정일을
+          확인해주세요.
         </p>
         <div className="feature-actions">
           <button className="secondary" onClick={() => navigate(user ? "comparison" : "login")}>

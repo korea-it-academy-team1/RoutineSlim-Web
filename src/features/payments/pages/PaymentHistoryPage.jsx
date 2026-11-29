@@ -1,3 +1,4 @@
+import { useSpendingSchedule } from "../hooks/useSpendingSchedule";
 import { getApiConfig } from "../../../shared/api/apiConfig";
 import * as subscriptionsApi from "../../subscriptions/api/subscriptionsApi";
 import * as reportsApi from "../../reports/api/reportsApi";
@@ -6,7 +7,7 @@ import MonthlySpendingChart from "../../../shared/components/charts/MonthlySpend
 import { exportCsv } from "../../../shared/lib/csvExport";
 import React, { useEffect, useState, useRef } from "react";
 import { formatWon, getTodayDate } from "../../../shared/lib/format";
-export default function PaymentHistoryPage() {
+export default function PaymentHistoryPage({ initialMonth } = {}) {
   const readOnly = getApiConfig().mode === "server-dev";
   const loadVersion = useRef(0);
   const [subscriptions, setSubscriptions] = useState([]);
@@ -29,7 +30,11 @@ export default function PaymentHistoryPage() {
   const [editing, setEditing] = useState(null),
     [busy, setBusy] = useState(false),
     [subscriptionId, setSubscriptionId] = useState(null),
-    [month, setMonth] = useState(getTodayDate().slice(0, 7)),
+    [month, setMonth] = useState(
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth ?? "")
+        ? initialMonth
+        : getTodayDate().slice(0, 7),
+    ),
     [paymentResult, setPaymentResult] = useState(null),
     [loading, setLoading] = useState(true),
     [description, setDescription] = useState(""),
@@ -39,6 +44,8 @@ export default function PaymentHistoryPage() {
   const items = paymentResult?.month === month ? paymentResult.rows : null;
   const total = items ? formatWon(items.reduce((sum, x) => sum + x.amount, 0)) : "—";
   const report = monthlyReport?.month === month ? monthlyReport : null;
+  const history = Array.isArray(report?.history) ? report.history : [];
+  const { schedule, scheduleError } = useSpendingSchedule(history);
   async function load() {
     const version = ++loadVersion.current;
     setLoading(true);
@@ -101,7 +108,7 @@ export default function PaymentHistoryPage() {
   return (
     <section>
       <div className="heading">
-        <h1>실제 결제 내역</h1>
+        <h1>결제 내역</h1>
         <p>
           {readOnly
             ? "등록된 결제일과 금액으로 생성된 청구 기록입니다. 카드나 계좌의 출금 여부는 확인하지 않습니다."
@@ -110,7 +117,7 @@ export default function PaymentHistoryPage() {
       </div>
       <div className="stats budget-stats">
         <article className="stat">
-          <span>선택 월 실제 지출</span>
+          <span>선택 월 청구 기록 합계</span>
           <strong>{total}</strong>
         </article>
         <article className="stat">
@@ -124,11 +131,12 @@ export default function PaymentHistoryPage() {
       </div>
       <section className="panel">
         <div className="panel-heading">
-          <h2>월별 지출 추이</h2>
+          <h2>월별 청구 기록과 결제 예정액</h2>
           <span className="muted">최근 6개월</span>
         </div>
+        {scheduleError && <p className="muted">결제 예정액을 불러오지 못했습니다.</p>}
         {Array.isArray(report?.history) ? (
-          <MonthlySpendingChart history={report.history} />
+          <MonthlySpendingChart history={history} schedule={schedule} />
         ) : (
           <p className="muted">
             {report ? "월별 지출 추이를 불러오지 못했습니다." : "지출 추이를 불러오는 중입니다."}

@@ -51,7 +51,7 @@ export default function SubscriptionDetailPage({ id, navigate }) {
           />
           <div className="feature-split">
             <section className="panel">
-              <h2>실제 결제 내역</h2>
+              <h2>청구 기록</h2>
               {resourceData.paymentLimit && (
                 <p className="muted">
                   최근 최대 24건을 표시합니다. 전체 누적 지출과 다를 수 있습니다.
@@ -69,8 +69,9 @@ export default function SubscriptionDetailPage({ id, navigate }) {
                 ))
               ) : (
                 <Empty>
-                  연결된 결제 기록이 없습니다. 실제 결제 내역 화면에서 이 구독을 선택해
-                  기록해주세요.
+                  {resourceData.paymentLimit
+                    ? "이 구독에 저장된 청구 기록이 없습니다."
+                    : "연결된 결제 기록이 없습니다. 결제 내역 화면에서 이 구독을 선택해 기록해주세요."}
                 </Empty>
               )}
               <button className="secondary" onClick={() => navigate("payments")}>

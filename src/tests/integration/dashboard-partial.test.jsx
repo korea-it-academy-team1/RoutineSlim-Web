@@ -1,16 +1,17 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import DashboardPage from "../../features/dashboard/pages/DashboardPage";
 import { apiRequest } from "../../shared/api/apiClient";
 vi.mock("../../shared/api/apiClient", () => ({ apiRequest: vi.fn() }));
 vi.mock("../../shared/lib/format", async () => {
   const actual = await vi.importActual("../../shared/lib/format");
-  return { ...actual, getTodayDate: () => "2026-11-01" };
+  return { ...actual, getTodayDate: () => "2026-11-05" };
 });
 afterEach(() => {
   cleanup();
   apiRequest.mockReset();
+  vi.useRealTimers();
 });
 const subscription = {
   id: "uuid",
@@ -80,4 +81,52 @@ it("removes canceled subscriptions when a web change has been saved", async () =
   fireEvent(window, new Event("routineslim:subscriptions"));
   await screen.findByText("0개");
   expect(screen.queryByText(saved.name)).toBeNull();
+});
+
+it("opens a selected month's records and refreshes only the current month's amount", async () => {
+  vi.useFakeTimers();
+  const navigate = vi.fn();
+  apiRequest.mockImplementation(async (path) => {
+    if (path === "/api/v1/subscriptions") return [subscription];
+    if (path.includes("/expenses/")) return { monthlyTotal: 12000 };
+    if (path.includes("/savings/")) return {};
+    if (path.includes("/payments/summary")) return { total: 8000 };
+    return {
+      history: [
+        { month: "2026-10", amount: 12000 },
+        { month: "2026-11", amount: 0 },
+      ],
+    };
+  });
+  render(<DashboardPage navigate={navigate} />);
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "2026-10 청구 기록 12,000원 보기" }));
+  expect(navigate).toHaveBeenCalledWith("payments", "2026-10");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30000);
+  });
+  expect(screen.getByText("11월 청구 기록 합계 · 8,000원")).toBeTruthy();
+  expect(apiRequest.mock.calls.filter(([path]) => path.includes("/reports/monthly"))).toHaveLength(
+    1,
+  );
+  expect(apiRequest).toHaveBeenCalledWith("/api/v1/payments/summary?month=2026-11");
+});
+
+it("keeps recorded charges, upcoming payments, and overdue unrecorded amounts separate", async () => {
+  apiRequest.mockImplementation(async (path) => {
+    if (path === "/api/v1/subscriptions") return [];
+    if (path.includes("/expenses/") || path.includes("/savings/")) return {};
+    if (path.includes("/calendar/events")) {
+      return [
+        { date: "2026-11-01", amount: 29700, projected: false },
+        { date: "2026-11-10", amount: 5000, projected: true },
+        { date: "2026-11-03", amount: 3000, projected: true },
+      ];
+    }
+    return { history: [{ month: "2026-11", amount: 29700 }] };
+  });
+  render(<DashboardPage navigate={() => {}} />);
+  await screen.findByRole("button", { name: "2026-11 청구 기록 29,700원, 결제 예정 5,000원 보기" });
+  expect(screen.getByText("11월 청구 기록 합계 · 29,700원")).toBeTruthy();
+  expect(screen.getByText("2026-11-05까지 청구 기록 없음 · 3,000원 별도")).toBeTruthy();
 });

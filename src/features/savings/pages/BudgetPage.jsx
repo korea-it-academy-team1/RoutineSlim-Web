@@ -89,7 +89,7 @@ export default function BudgetPage({ user }) {
               <strong>{expense ? formatWon(expense.monthlyTotal) : "—"}</strong>
             </article>
             <article className="stat">
-              <span>이번 달 결제 합계</span>
+              <span>이번 달 예상 결제 합계</span>
               <strong>{spent == null ? "—" : formatWon(spent)}</strong>
             </article>
             <article className="stat">
@@ -122,7 +122,7 @@ export default function BudgetPage({ user }) {
         </div>
       )}
       <div className="panel">
-        <h2>이번 달 실제 지출</h2>
+        <h2>이번 달 청구 기록 합계</h2>
         {(!paymentResource.error || paymentResource.error !== calendar.error) && (
           <Status resource={paymentResource} />
         )}
@@ -131,12 +131,12 @@ export default function BudgetPage({ user }) {
             <p>
               <strong>{formatWon(actual)}</strong>
             </p>
-            <p className="muted">이번 달 결제 내역의 합계입니다.</p>
+            <p className="muted">이번 달에 저장된 청구 기록의 합계입니다.</p>
           </>
         )}
         {limit != null && actual != null && actual > limit && (
           <p className="error" role="alert">
-            실제 지출이 예산을 {formatWon(actual - limit)} 초과했습니다.
+            청구 기록 합계가 예산을 {formatWon(actual - limit)} 초과했습니다.
           </p>
         )}
       </div>
