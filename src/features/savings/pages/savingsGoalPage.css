@@ -1,0 +1,227 @@
+.savings-goals {
+  --goal-border: #e7e1f1;
+  --goal-ink: #2d233f;
+  --goal-muted: #645970;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.savings-goals-heading,
+.savings-goals-controls,
+.savings-goal-progress-top,
+.savings-goal-progress-bottom,
+.savings-goal-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.savings-goals-heading {
+  margin-bottom: 18px;
+}
+
+.savings-goals-heading h1 {
+  margin: 0;
+  color: var(--goal-ink);
+  font-size: clamp(26px, 4vw, 38px);
+  letter-spacing: -0.04em;
+}
+
+.savings-goals-heading p {
+  margin: 6px 0 0;
+  color: var(--goal-muted);
+  font-size: 13px;
+}
+
+.savings-month {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--goal-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.savings-goals .savings-month button,
+.savings-goals .savings-month input {
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  color: #52367e;
+}
+
+.savings-month button {
+  min-width: 34px;
+  font-size: 19px;
+}
+
+.savings-month input {
+  padding-inline: 4px;
+}
+
+.savings-goal-progress {
+  margin-bottom: 16px;
+  padding: clamp(18px, 3.8vw, 34px);
+  border-radius: 21px;
+  background:
+    radial-gradient(ellipse at 90% 0%, #7653ad, transparent 60%),
+    linear-gradient(115deg, #342053, #4e337e);
+  color: white;
+}
+
+.savings-goal-progress h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #f0e9ff;
+  overflow-wrap: anywhere;
+}
+
+.savings-goal-amount {
+  margin: 9px 0 0;
+}
+
+.savings-goal-amount strong {
+  font-size: clamp(24px, 4vw, 36px);
+  font-weight: 850;
+}
+
+.savings-goal-amount span {
+  color: #e0d3f6;
+  overflow-wrap: anywhere;
+}
+
+.savings-goal-percent {
+  font-size: clamp(20px, 4vw, 32px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.savings-goal-progress progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-block: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff3;
+}
+
+.savings-goal-progress progress::-webkit-progress-bar {
+  border-radius: 12px;
+  background: #fff3;
+}
+
+.savings-goal-progress progress::-webkit-progress-value {
+  border-radius: 12px;
+  background: #cbb4ff;
+}
+
+.savings-goal-progress progress::-moz-progress-bar {
+  border-radius: 12px;
+  background: #cbb4ff;
+}
+
+.savings-goal-progress-bottom p {
+  margin: 0;
+  color: #f1e9ff;
+  font-size: 13px;
+}
+
+.savings-goals-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+}
+
+.savings-goal-panel {
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid var(--goal-border);
+  border-radius: 17px;
+  background: #fff;
+  color: var(--goal-ink);
+}
+
+.savings-goal-panel h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.savings-goal-panel header span,
+.savings-goal-entries time {
+  color: var(--goal-muted);
+  font-size: 12px;
+}
+
+.savings-checklist,
+.savings-goal-entries {
+  display: grid;
+  gap: 8px;
+  margin-block: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.savings-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  border-radius: 10px;
+  background: #f7f4fb;
+  overflow-wrap: anywhere;
+}
+
+.savings-checklist input {
+  flex: none;
+  margin: 0;
+  accent-color: #6241bc;
+}
+
+.savings-checklist input:checked + span {
+  color: var(--goal-muted);
+  text-decoration: line-through;
+}
+
+.savings-goal-entries li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eee9f4;
+}
+
+.savings-goal-entries li > div:first-child {
+  min-width: 0;
+  flex: 1 1 110px;
+  overflow-wrap: anywhere;
+}
+
+.savings-goal-entries time {
+  display: block;
+  margin-top: 4px;
+}
+
+.savings-entry-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.savings-goals-empty {
+  padding-block: 44px;
+  border-style: dashed;
+  text-align: center;
+}
+
+.savings-goals-empty button {
+  margin-top: 14px;
+}
+
+@media (max-width: 850px) {
+  .savings-goals-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

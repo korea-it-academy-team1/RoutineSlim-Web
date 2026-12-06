@@ -1,0 +1,127 @@
+.savings-analysis {
+  max-width: 1220px;
+  margin-inline: auto;
+}
+
+.savings-analysis-hero,
+.savings-recommendations header,
+.savings-ai-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.savings-analysis-hero {
+  margin-bottom: 15px;
+  padding: clamp(20px, 4vw, 38px);
+  border-radius: 21px;
+  background:
+    radial-gradient(ellipse at 86% 10%, #4c7968, transparent 54%),
+    linear-gradient(130deg, #183e37, #245b4e);
+  color: #fff;
+}
+
+.savings-analysis-hero h1 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(27px, 4vw, 40px);
+  letter-spacing: -0.045em;
+}
+
+.savings-analysis-hero p {
+  margin: 5px 0 0;
+  color: #e6f5ed;
+}
+
+.layout .savings-analysis .savings-analysis-stats {
+  margin-block: 14px;
+  gap: 12px;
+}
+
+.layout .savings-analysis .savings-analysis-stats .stat {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #e2eae5;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+
+.savings-recommendations {
+  margin-block: 16px;
+  padding: clamp(17px, 3vw, 24px);
+  border: 1px solid #d1e6d9;
+  border-radius: 18px;
+  background: #f3faf6;
+  color: #244339;
+}
+
+.savings-recommendations h2,
+.savings-ai-guide h3 {
+  margin: 0;
+}
+
+.savings-recommendations h2 {
+  font-size: 19px;
+}
+
+.savings-recommendations header p,
+.savings-ai-footer p {
+  margin: 5px 0 0;
+  color: #4e685e;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.savings-recommendations ol {
+  display: grid;
+  gap: 7px;
+  margin-block: 14px;
+  padding-left: 23px;
+}
+
+.savings-recommendations li {
+  padding: 9px 12px;
+  border: 1px solid #e2ede5;
+  border-radius: 10px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.savings-recommendations li span {
+  margin-inline: 8px;
+  color: #4c6a5b;
+  font-size: 12px;
+}
+
+.savings-recommendations li b {
+  color: #1e654e;
+}
+
+.savings-recommendations-empty {
+  margin-block: 15px;
+  color: #4e685e;
+}
+
+.savings-ai-footer {
+  margin-top: 13px;
+}
+
+.savings-ai-guide {
+  padding: 13px 15px;
+  margin-top: 10px;
+  border: 1px solid #d2e6da;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.savings-ai-guide p {
+  margin: 7px 0 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.layout .savings-analysis .savings-workspace > :is(div, aside) .panel {
+  border-radius: 15px;
+}

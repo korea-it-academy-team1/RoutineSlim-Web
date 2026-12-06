@@ -1,0 +1,199 @@
+.subscription-comparison {
+  --comparison-ink: #2b2140;
+  --comparison-muted: #655a77;
+  --comparison-border: #e8e0f0;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.comparison-intro,
+.comparison-board-header,
+.comparison-filters,
+.comparison-card-heading,
+.comparison-card-price,
+.comparison-quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.comparison-intro {
+  justify-content: space-between;
+  margin-bottom: 17px;
+}
+
+.comparison-intro h1 {
+  margin: 0;
+  font-size: clamp(27px, 4vw, 39px);
+  color: var(--comparison-ink);
+  letter-spacing: -0.04em;
+}
+
+.comparison-intro p {
+  margin: 5px 0 0;
+  color: var(--comparison-muted);
+}
+
+.comparison-board {
+  padding: clamp(16px, 3vw, 25px);
+  margin-bottom: 20px;
+  border: 1px solid #d8caef;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f5eeff, #fff 62%);
+}
+
+.comparison-board-header {
+  justify-content: space-between;
+  margin-bottom: 15px;
+}
+
+.comparison-board-header h2 {
+  margin: 0;
+  color: var(--comparison-ink);
+  font-size: 22px;
+}
+
+.comparison-board-header span,
+.comparison-note,
+.comparison-start p {
+  color: var(--comparison-muted);
+}
+
+.comparison-board-header span {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comparison-start {
+  padding: 14px;
+  border: 1px dashed #cfc0e5;
+  border-radius: 12px;
+  background: #ffffffb3;
+}
+
+.comparison-start p {
+  margin-top: 0;
+}
+
+.comparison-start p:last-child {
+  margin-bottom: 0;
+}
+
+.comparison-table {
+  min-width: 490px;
+  background: #fff;
+}
+
+.comparison-table th small,
+.comparison-table td small {
+  display: block;
+  margin-top: 4px;
+  color: var(--comparison-muted);
+  font-weight: 500;
+}
+
+.comparison-insight {
+  margin-top: 14px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: #ede4fc;
+  color: #432371;
+}
+
+.comparison-insight p {
+  margin: 4px 0 0;
+}
+
+.comparison-note,
+.comparison-export {
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.comparison-filters {
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--comparison-border);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.comparison-filters label {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 160px;
+  font-size: 13px;
+  color: var(--comparison-muted);
+}
+
+.comparison-filters :is(input, select) {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--comparison-border);
+  border-radius: 8px;
+  background: #faf8fc;
+}
+
+.comparison-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.comparison-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--comparison-border);
+  border-radius: 15px;
+  background: #fff;
+}
+
+.comparison-card[data-selected="true"] {
+  border-color: #9270d7;
+  background: #fdfaff;
+}
+
+.comparison-card-heading {
+  flex-wrap: nowrap;
+}
+
+.comparison-card-heading > div {
+  min-width: 0;
+}
+
+.comparison-card-heading h2 {
+  margin: 0 0 5px;
+  color: var(--comparison-ink);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.comparison-card-price {
+  align-items: baseline;
+}
+
+.comparison-card-price strong {
+  color: var(--comparison-ink);
+  font-size: 21px;
+}
+
+.comparison-card :is(p, span:not(.service-badge)) {
+  color: var(--comparison-muted);
+  font-size: 12px;
+}
+
+.comparison-card p {
+  margin: 0;
+}
+
+.comparison-card > button {
+  margin-top: auto;
+}

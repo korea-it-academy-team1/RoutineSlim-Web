@@ -1,0 +1,182 @@
+.cancellation-report {
+  --report-ink: #243331;
+  --report-muted: #526761;
+  --report-border: #dfe9e4;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.cancellation-heading,
+.cancellation-records > header,
+.cancellation-empty > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.cancellation-heading {
+  margin-bottom: 18px;
+}
+
+.cancellation-heading h1 {
+  margin: 0;
+  color: var(--report-ink);
+  font-size: clamp(27px, 4vw, 39px);
+  letter-spacing: -0.045em;
+}
+
+.cancellation-heading p {
+  margin: 6px 0 0;
+  color: var(--report-muted);
+}
+
+.cancellation-month {
+  display: flex;
+  border: 1px solid var(--report-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.cancellation-report .cancellation-month :is(button, input) {
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  color: #245d4e;
+}
+
+.cancellation-month button {
+  min-width: 35px;
+  font-size: 19px;
+}
+
+.cancellation-month input {
+  padding-inline: 4px;
+}
+
+.cancellation-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 15px;
+}
+
+.cancellation-summary > div,
+.cancellation-records {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 25px);
+  border: 1px solid var(--report-border);
+  border-radius: 17px;
+  background: #fff;
+  color: var(--report-ink);
+}
+
+.cancellation-summary .cancellation-lead {
+  border-color: #1b5747;
+  background: radial-gradient(ellipse at 91% 0%, #427760, transparent 70%), #1d5043;
+  color: #fff;
+}
+
+.cancellation-summary h2,
+.cancellation-records h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.cancellation-summary strong {
+  display: block;
+  margin-block: 7px;
+  font-size: clamp(21px, 3vw, 35px);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.cancellation-summary span,
+.cancellation-summary p {
+  font-size: 12px;
+}
+
+.cancellation-summary span {
+  opacity: 0.84;
+}
+
+.cancellation-rows {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cancellation-rows li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid var(--report-border);
+  border-radius: 12px;
+}
+
+.cancellation-rows li > div {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.cancellation-rows li > div span {
+  color: var(--report-muted);
+  font-size: 12px;
+}
+
+.cancellation-rows li > strong {
+  color: #1d6550;
+  font-size: 14px;
+}
+
+.cancellation-empty {
+  padding: 23px;
+  margin-block: 13px;
+  border: 1px dashed #bad0c5;
+  border-radius: 14px;
+  background: #f5faf7;
+}
+
+.cancellation-empty h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.cancellation-empty p,
+.cancellation-calculation p {
+  color: var(--report-muted);
+  line-height: 1.7;
+  font-size: 13px;
+}
+
+.cancellation-empty > div {
+  justify-content: flex-start;
+}
+
+.cancellation-calculation {
+  padding-block: 10px;
+  margin-bottom: 8px;
+  color: #2c6255;
+}
+
+.cancellation-calculation summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+
+@media (max-width: 780px) {
+  .cancellation-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cancellation-lead {
+    grid-column: 1 / -1;
+  }
+}

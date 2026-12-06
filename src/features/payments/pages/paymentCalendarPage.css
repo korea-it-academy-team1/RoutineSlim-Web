@@ -1,0 +1,46 @@
+.layout .month-calendar .calendar-day,
+.layout .month-calendar .calendar-blank {
+  height: auto;
+  min-height: 92px;
+}
+
+.layout .month-calendar .calendar-day > .calendar-date-number {
+  color: #695a7b;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.layout .month-calendar .calendar-day.today > .calendar-date-number {
+  color: #7142c2;
+  font-weight: 900;
+}
+
+.layout .month-calendar .calendar-day.calendar-red-day > .calendar-date-number,
+.layout .month-calendar .weekday.calendar-weekend {
+  color: #ad283e;
+  font-weight: 800;
+}
+
+.layout .month-calendar .calendar-day > .calendar-day-label {
+  color: #584572;
+  margin: 0 0 2px;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.layout .month-calendar .calendar-day > .calendar-public-holiday {
+  color: #ad283e;
+}
+
+@media (max-width: 620px) {
+  .layout .month-calendar .calendar-day,
+  .layout .month-calendar .calendar-blank {
+    min-height: 74px;
+  }
+
+  .layout .month-calendar .calendar-day > .calendar-day-label {
+    font-size: 9px;
+  }
+}
