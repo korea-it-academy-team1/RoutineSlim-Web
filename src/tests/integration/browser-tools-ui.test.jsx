@@ -1,6 +1,6 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SavingsScenario from "../../features/savings/components/SavingsScenario";
 import SubscriptionComparisonPage from "../../features/subscriptions/pages/SubscriptionComparisonPage";
 import PaymentCalendarPage from "../../features/payments/pages/PaymentCalendarPage";
@@ -12,7 +12,11 @@ vi.mock("../../shared/lib/format", async () => {
   const actual = await vi.importActual("../../shared/lib/format");
   return { ...actual, getTodayDate: () => "2026-11-29" };
 });
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+});
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.clearAllMocks();
 });
@@ -149,4 +153,85 @@ it("marks Korean holidays and both weekend days in the payment calendar", async 
   ).toBe(true);
   fireEvent.change(screen.getByLabelText("조회 월"), { target: { value: "2026-03" } });
   expect(await screen.findByRole("button", { name: /3월 2일 결제 0건 · 대체공휴일/ })).toBeTruthy();
+});
+
+it("loads holidays beyond the installed years and refreshes them when the calendar regains focus", async () => {
+  apiRequest.mockResolvedValue([]);
+  let names = ["성탄절"];
+  fetch.mockImplementation(async (url) => {
+    if (url.endsWith("/2028.json")) {
+      return { ok: true, json: async () => ({ "2028-12-25": names }) };
+    }
+    return { ok: false, status: 404 };
+  });
+  render(<PaymentCalendarPage />);
+  fireEvent.change(screen.getByLabelText("조회 월"), { target: { value: "2028-12" } });
+  await screen.findByRole("button", { name: "12월 25일 결제 0건 · 성탄절" });
+  names = ["성탄절", "추가 공휴일"];
+  fireEvent.focus(window);
+  await screen.findByRole("button", { name: "12월 25일 결제 0건 · 성탄절, 추가 공휴일" });
+  expect(fetch.mock.calls.every(([, options]) => options.credentials === "omit")).toBe(true);
+});
+
+it("shows future estimate data as preliminary when there is no published year yet", async () => {
+  apiRequest.mockResolvedValue([]);
+  fetch.mockImplementation(async (url) => {
+    if (url.endsWith("/2029/KR")) {
+      return {
+        ok: true,
+        json: async () => [
+          {
+            date: "2029-12-25",
+            localName: "크리스마스",
+            countryCode: "KR",
+            global: true,
+            types: ["Public"],
+          },
+        ],
+      };
+    }
+    return { ok: false, status: 404 };
+  });
+  render(<PaymentCalendarPage />);
+  fireEvent.change(screen.getByLabelText("조회 월"), { target: { value: "2029-12" } });
+  await screen.findByText(/잠정 공휴일 일정입니다/);
+  const christmas = await screen.findByRole("button", { name: "12월 25일 결제 0건 · 성탄절" });
+  fireEvent.click(christmas);
+  expect(
+    within(screen.getByRole("region", { name: "12월 25일 결제 일정" })).getByText("성탄절"),
+  ).toBeTruthy();
+});
+
+it("filters payment events and returns to the current day and all filters", async () => {
+  apiRequest.mockResolvedValue([
+    {
+      date: "2026-11-29",
+      subscriptionId: "today",
+      name: "청구된 구독",
+      amount: 8000,
+      projected: false,
+    },
+    {
+      date: "2026-11-30",
+      subscriptionId: "future",
+      name: "예정된 구독",
+      amount: 2000,
+      projected: true,
+    },
+  ]);
+  render(<PaymentCalendarPage />);
+  await screen.findByRole("button", { name: "11월 29일 결제 1건" });
+  fireEvent.click(screen.getByRole("button", { name: "결제 예정", exact: true }));
+  expect(screen.getByRole("button", { name: "11월 29일 결제 0건" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "11월 30일 결제 1건" }));
+  expect(
+    within(screen.getByRole("region", { name: "11월 30일 결제 일정" })).getByText("필터 적용 합계"),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "오늘로 이동" }));
+  expect(
+    screen.getByRole("button", { name: "11월 29일 결제 1건" }).getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(
+    within(screen.getByRole("region", { name: "11월 29일 결제 일정" })).getByText("결제 합계"),
+  ).toBeTruthy();
 });

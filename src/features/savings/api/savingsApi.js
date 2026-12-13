@@ -4,13 +4,14 @@ export function getSavingsSummary() {
   return apiRequest("/api/v1/savings/summary");
 }
 
-export function saveGoal(form, tasks, goal) {
+export function saveGoal(form, tasks, goal, { automatic = false } = {}) {
   return apiRequest("/api/v1/goals" + (form.id ? "/" + form.id : ""), {
     method: form.id ? "PUT" : "POST",
     body: {
       title: form.title.trim(),
       month: form.month,
       target: Number(form.target),
+      ...(automatic && { automatic: true }),
       tasks,
       completed: tasks.map((task) => {
         const index = goal?.tasks?.indexOf(task) ?? -1;
@@ -30,10 +31,10 @@ export function saveSavingEntry(goal, entry) {
   );
 }
 
-export function updateGoalTasks(goal, completed) {
+export function updateGoalTasks(goal, completed, tasks = goal.tasks) {
   return apiRequest("/api/v1/goals/" + goal.id, {
     method: "PUT",
-    body: { ...goal, completed },
+    body: { ...goal, tasks, completed },
   });
 }
 

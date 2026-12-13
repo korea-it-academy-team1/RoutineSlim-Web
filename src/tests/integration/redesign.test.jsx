@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { apiRequest } from "../../shared/api/apiClient";
 import PaymentCalendarPage from "../../features/payments/pages/PaymentCalendarPage";
 import SubscriptionsPage from "../../features/subscriptions/pages/SubscriptionsPage";
@@ -10,7 +10,11 @@ vi.mock("../../shared/lib/format", async () => {
   const actual = await vi.importActual("../../shared/lib/format");
   return { ...actual, getTodayDate: () => "2026-10-24" };
 });
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+});
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   cleanup();
   vi.restoreAllMocks();
@@ -68,10 +72,14 @@ it("subscription table searches and opens details without changing records", asy
   fireEvent.click(screen.getByRole("button", { name: "상세" }));
   expect(open).toHaveBeenCalledWith(1);
 });
-it("reference-inspired login preserves the desktop layout and exposes signup", () => {
+it("groups recovery, normal login, social login and signup in the redesigned login screen", () => {
   vi.stubEnv("VITE_API_MODE", "original");
   render(<LoginPage onLogin={() => {}} />);
-  expect(screen.getByRole("heading", { name: /구독, 고정비를/ })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "로그인" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /흩어진 구독을/ })).toBeTruthy();
+  const recovery = screen.getByRole("navigation", { name: "계정 찾기" });
+  expect(within(recovery).getByRole("button", { name: "아이디 찾기" })).toBeTruthy();
+  expect(within(recovery).getByRole("button", { name: "비밀번호 찾기" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "회원가입", exact: true })).toBeTruthy();
   expect(screen.getByText("또는 간편 로그인")).toBeTruthy();
   expect(apiRequest).not.toHaveBeenCalled();

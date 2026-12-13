@@ -1,6 +1,12 @@
 import React from "react";
 
 const paths = {
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="5.5" />
+      <path d="m15 15 5 5" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

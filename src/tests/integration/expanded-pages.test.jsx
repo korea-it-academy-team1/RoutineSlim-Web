@@ -161,7 +161,7 @@ it("the Spring support center sends AI questions and displays stored answers", a
     return [];
   });
   render(<SupportCenterPage user="member" navigate={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "문의하기" }));
+  fireEvent.click(screen.getByRole("button", { name: "AI 문의" }));
   await screen.findByText("아직 문의 기록이 없습니다.");
   fireEvent.change(screen.getByLabelText("루틴슬림 사용법에 관한 질문"), {
     target: { value: question },
@@ -374,4 +374,64 @@ it("shows an unavailable community without false zero counts or enabled posting"
   render(<CommunityActivityPage />);
   await screen.findByText("커뮤니티 기능 사용 불가");
   expect(screen.queryByText("0개")).toBeNull();
+});
+
+it("registers the current goal automatically and shows estimated cancellation savings once", async () => {
+  vi.stubEnv("VITE_API_MODE", "server-dev");
+  let goal = null;
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === "/api/v1/subscriptions") return [{ status: "active", monthlyAmount: 50000 }];
+    if (path === "/api/v1/reports/savings?month=2026-10") return { monthSavedAmount: 2500 };
+    if (path === "/api/v1/goals" && options.method === "POST") {
+      goal = { id: "auto", ...options.body };
+      return goal;
+    }
+    return { goal, entries: [], saved: 1000 };
+  });
+  render(<SavingsGoalPage navigate={vi.fn()} />);
+  await screen.findByText("50%");
+  expect(screen.getByText("이번 달 목표를 자동으로 등록했습니다.")).toBeTruthy();
+  expect(apiRequest).toHaveBeenCalledWith("/api/v1/goals", {
+    method: "POST",
+    body: expect.objectContaining({ month: "2026-10", target: 5000, automatic: true }),
+  });
+  expect(
+    apiRequest.mock.calls.filter(
+      ([path, options]) => path === "/api/v1/goals" && options?.method === "POST",
+    ),
+  ).toHaveLength(1);
+});
+
+it("edits checklist items in place and preserves completed state through renames", async () => {
+  let goal = {
+    id: "goal-1",
+    title: "자동 목표",
+    month: "2026-10",
+    target: 10000,
+    tasks: ["다 본 구독", "삭제할 항목"],
+    completed: [true, false],
+  };
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === "/api/v1/goals/goal-1" && options?.method === "PUT") {
+      goal = { ...goal, ...options.body };
+      return goal;
+    }
+    return { goal, entries: [], saved: 0 };
+  });
+  render(<SavingsGoalPage navigate={vi.fn()} />);
+  await screen.findByText("다 본 구독");
+  fireEvent.click(screen.getByRole("button", { name: "실천 목표 수정" }));
+  fireEvent.change(screen.getByLabelText("실천 항목 1", { exact: true }), {
+    target: { value: "다 본 구독 검토" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "실천 항목 2 삭제" }));
+  fireEvent.click(screen.getByRole("button", { name: "＋ 항목 추가" }));
+  fireEvent.change(screen.getByLabelText("실천 항목 2", { exact: true }), {
+    target: { value: "새로운 실천" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "실천 항목 저장" }));
+  expect((await screen.findByRole("checkbox", { name: "다 본 구독 검토" })).checked).toBe(true);
+  expect(screen.getByRole("checkbox", { name: "새로운 실천" }).checked).toBe(false);
+  expect(screen.queryByRole("checkbox", { name: "삭제할 항목" })).toBeNull();
+  expect(goal.target).toBe(10000);
 });

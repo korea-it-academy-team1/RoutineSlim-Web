@@ -127,3 +127,17 @@ it("edits a savings entry and leaves the monthly goal intact on an invalid edit"
     entries: [{ id: entry.id, title: "요금 변경" }],
   });
 });
+
+it("only registers an automatic goal for a month with no existing or deleted goal", () => {
+  const goal = request("/api/v1/goals", "POST", { ...model, automatic: true });
+  expect(goal.target).toBe(30000);
+  expect(request("/api/v1/goals", "POST", { ...model, automatic: true, target: 5000 })).toBeNull();
+  expect(request("/api/v1/goals?month=2026-11").goal.target).toBe(30000);
+  request(`/api/v1/goals/${goal.id}`, "DELETE");
+  expect(request("/api/v1/goals?month=2026-11")).toMatchObject({
+    goal: null,
+    autoRegistrationSkipped: true,
+  });
+  expect(request("/api/v1/goals", "POST", { ...model, automatic: true })).toBeNull();
+  expect(request("/api/v1/goals", "POST", { ...model, target: 5000 }).target).toBe(5000);
+});

@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 export function useSubscriptionEditor(setSubscriptions) {
   const [editor, setEditor] = useState(null);
 
-  function openEditor(subscription = null) {
+  const openEditor = useCallback((subscription = null) => {
     setEditor({ subscription });
-  }
+  }, []);
 
   function closeEditor() {
     setEditor(null);

@@ -6,12 +6,13 @@ import { shiftMonth } from "../../../shared/lib/billingCalendar";
 import { exportCsv } from "../../../shared/lib/csvExport";
 import { useApiResource } from "../../../shared/hooks/useApiResource";
 import ServiceBadge from "../../subscriptions/components/ServiceBadge";
+import { getCancellationReportPath } from "../api/reportsApi";
 import "./cancellationReportPage.css";
 
 export default function CancellationReportPage({ navigate }) {
   const current = getTodayDate().slice(0, 7);
   const [month, setMonth] = useState(current);
-  const resource = useApiResource(`/api/v1/reports/savings?month=${month}`, { live: true });
+  const resource = useApiResource(getCancellationReportPath(month), { live: true });
   const report = resource.data;
   const rows = report?.canceledSubscriptions ?? [];
   const validComparison =

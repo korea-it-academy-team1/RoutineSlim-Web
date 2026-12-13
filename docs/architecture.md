@@ -17,8 +17,8 @@
 - `server/routes/subscriptionRoutes`: 구독, 무료체험, 메모, 사용량.
 - `server/routes/financeRoutes`: 청구, 월간 리포트, 예상 일정.
 - `server/routes/browserRoutes`: 브라우저 기록, 비교, 알림 확인 상태.
-- `server/memberSession`: 로그인 UUID의 저장·복원·폐기.
-- `server/serverConnection`: 같은 세션을 사용하는 서버 연결 객체.
+- `server/memberSession`: 회원 식별자와 로그인 토큰의 저장·복원·폐기.
+- `server/serverConnection`: 서버 연결과 만료된 JWT의 재발급.
 - `server/subscriptionMapping`: 서버 DTO와 화면 모델 사이의 변환.
 - `server/*Queries`: 구독·청구·알림 조회와 화면용 집계.
 

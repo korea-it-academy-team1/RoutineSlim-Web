@@ -1,7 +1,7 @@
 import { getApiConfig } from "../../../shared/api/apiConfig";
 import * as savingsApi from "../api/savingsApi";
 import { useApiResource } from "../../../shared/hooks/useApiResource";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { formatWon, getTodayDate } from "../../../shared/lib/format";
 import { shiftMonth } from "../../../shared/lib/billingCalendar";
 import {
@@ -11,6 +11,10 @@ import {
   Field,
   FormActions,
 } from "../../../shared/components/PagePrimitives";
+import { monthlyAmount } from "../../../shared/lib/monthlyAmount";
+import { isActiveSubscriptionStatus } from "../../../shared/lib/subscriptionRules";
+import { getSubscriptions } from "../../subscriptions/api/subscriptionsApi";
+import { getCancellationReportPath } from "../../reports/api/reportsApi";
 import "./savingsGoalPage.css";
 
 const defaultTasks = [
@@ -19,24 +23,131 @@ const defaultTasks = [
   "잘 쓰지 않는 요금제 검토하기",
 ];
 
+function validateTasks(tasks) {
+  if (tasks.length > 20 || tasks.some((task) => !task || task.length > 120))
+    throw new Error("실천 항목은 최대 20개이며 각 항목을 1~120자로 입력해주세요.");
+  if (new Set(tasks).size !== tasks.length) throw new Error("같은 실천 항목을 두 번 입력했습니다.");
+}
+
+function calculateAutomaticTarget(subscriptions) {
+  const active = (Array.isArray(subscriptions) ? subscriptions : []).filter((item) =>
+    isActiveSubscriptionStatus(item.status),
+  );
+  const totalFor = (rows) =>
+    rows.reduce((sum, item) => {
+      const amount = monthlyAmount(item);
+      return sum + (Number.isFinite(amount) && amount > 0 ? amount : 0);
+    }, 0);
+  const reviewed = totalFor(active.filter((item) => item.status === "review"));
+  const total = totalFor(active);
+  if (!total) return 0;
+  return Math.min(1000000000, Math.max(1, Math.round(reviewed || total * 0.1)));
+}
+
 export default function SavingsGoalPage({ navigate }) {
   const today = getTodayDate();
   const browserOnly = getApiConfig().mode === "server-dev";
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const currentMonth = today.slice(0, 7);
+  const [month, setMonth] = useState(currentMonth);
   const [form, setForm] = useState(null);
   const [entry, setEntry] = useState(null);
+  const [taskDraft, setTaskDraft] = useState(null);
+  const [autoStatus, setAutoStatus] = useState("");
+  const nextTaskId = useRef(0);
   const resource = useApiResource(savingsApi.getGoalPath(month));
+  const report = useApiResource(
+    browserOnly && month <= currentMonth ? getCancellationReportPath(month) : null,
+    { live: true },
+  );
   const goal = resource.data?.goal;
   const entries = [...(resource.data?.entries ?? [])]
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date));
-  const saved = resource.data?.saved ?? 0;
-  const percent = resource.data?.percent ?? 0;
+  const manualSaved = resource.data?.saved ?? 0;
+  const automaticSaved = report.data?.monthSavedAmount;
+  const saved = Number.isFinite(automaticSaved)
+    ? Math.max(manualSaved, automaticSaved)
+    : manualSaved;
+  const percent = goal
+    ? Math.min(saved < goal.target ? 99 : Infinity, Math.round((saved / goal.target) * 100))
+    : 0;
   const tasks = goal?.tasks ?? [];
   const checked = tasks.filter((_, index) => goal.completed?.[index]).length;
   const [year, monthNumber] = month.split("-").map(Number);
   const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   const monthLocked = browserOnly && Boolean(form?.id && entries.length);
+
+  const eligible =
+    browserOnly &&
+    month === currentMonth &&
+    resource.data?.goal === null &&
+    !resource.data.autoRegistrationSkipped &&
+    !resource.error &&
+    !resource.busy &&
+    !form;
+  const reloadGoal = resource.reload;
+  useEffect(() => {
+    if (!eligible) return;
+    let active = true;
+    setAutoStatus("이번 달 목표를 계산하는 중…");
+    async function register() {
+      try {
+        const target = calculateAutomaticTarget(await getSubscriptions());
+        if (!active) return;
+        if (!target) {
+          setAutoStatus("이용 중인 구독을 등록하면 이번 달 목표가 자동으로 만들어집니다.");
+          return;
+        }
+        const registered = await savingsApi.saveGoal(
+          { title: "이번 달 고정비 절약", month, target },
+          defaultTasks,
+          null,
+          { automatic: true },
+        );
+        if (!active) return;
+        setAutoStatus(registered ? "이번 달 목표를 자동으로 등록했습니다." : "");
+        await reloadGoal();
+      } catch {
+        if (active) setAutoStatus("목표 자동 등록에 실패했습니다. 직접 목표를 만들 수 있습니다.");
+      }
+    }
+    void register();
+    return () => {
+      active = false;
+    };
+  }, [eligible, month, reloadGoal]);
+
+  function changeMonth(nextMonth) {
+    setAutoStatus("");
+    setTaskDraft(null);
+    setMonth(nextMonth);
+  }
+
+  function openTaskEditor() {
+    resource.setError("");
+    setTaskDraft(
+      tasks.map((text, index) => ({
+        id: nextTaskId.current++,
+        text,
+        completed: Boolean(goal.completed?.[index]),
+      })),
+    );
+  }
+
+  async function saveTasks(event) {
+    event.preventDefault();
+    await resource.run(async () => {
+      const updated = taskDraft.map(({ text }) => text.trim());
+      validateTasks(updated);
+      await savingsApi.updateGoalTasks(
+        goal,
+        taskDraft.map(({ completed }) => completed),
+        updated,
+      );
+      setTaskDraft(null);
+      await reloadGoal();
+    });
+  }
 
   function openGoal() {
     resource.setError("");
@@ -66,13 +177,10 @@ export default function SavingsGoalPage({ navigate }) {
         .map((task) => task.trim())
         .filter(Boolean);
       if (!form.title.trim()) throw new Error("목표 이름을 입력해주세요.");
-      if (tasks.length > 20 || tasks.some((task) => task.length > 120))
-        throw new Error("실천 항목은 최대 20개이며 한 줄에 120자까지 입력할 수 있습니다.");
-      if (new Set(tasks).size !== tasks.length)
-        throw new Error("같은 실천 항목을 두 번 입력했습니다.");
+      validateTasks(tasks);
       await savingsApi.saveGoal(form, tasks, goal);
       setForm(null);
-      if (form.month !== month) setMonth(form.month);
+      if (form.month !== month) changeMonth(form.month);
       else await resource.reload();
     });
   }
@@ -111,6 +219,7 @@ export default function SavingsGoalPage({ navigate }) {
     if (!confirm("이 목표와 연결된 절약 내역을 모두 삭제할까요?")) return;
     await resource.run(async () => {
       await savingsApi.deleteGoal(goal);
+      setAutoStatus("");
       await resource.reload();
     });
   }
@@ -130,7 +239,7 @@ export default function SavingsGoalPage({ navigate }) {
               type="button"
               aria-label="이전 달"
               disabled={resource.busy || month <= "1900-01"}
-              onClick={() => setMonth(shiftMonth(month, -1))}
+              onClick={() => changeMonth(shiftMonth(month, -1))}
             >
               ‹
             </button>
@@ -142,14 +251,15 @@ export default function SavingsGoalPage({ navigate }) {
               value={month}
               disabled={resource.busy}
               onChange={(event) => {
-                if (event.target.value && event.target.validity.valid) setMonth(event.target.value);
+                if (event.target.value && event.target.validity.valid)
+                  changeMonth(event.target.value);
               }}
             />
             <button
               type="button"
               aria-label="다음 달"
               disabled={resource.busy || month >= "2199-12"}
-              onClick={() => setMonth(shiftMonth(month, 1))}
+              onClick={() => changeMonth(shiftMonth(month, 1))}
             >
               ›
             </button>
@@ -157,14 +267,19 @@ export default function SavingsGoalPage({ navigate }) {
           <button
             type="button"
             className="primary"
-            disabled={resource.loading || resource.busy || !resource.data}
+            disabled={resource.loading || resource.busy || Boolean(taskDraft) || !resource.data}
             onClick={openGoal}
           >
             {goal ? "목표 수정" : "목표 만들기"}
           </button>
         </div>
       </header>
-      <Status resource={{ ...resource, error: form || entry ? "" : resource.error }} />
+      <Status resource={{ ...resource, error: form || entry || taskDraft ? "" : resource.error }} />
+      {autoStatus && (eligible || goal) && (
+        <p className="muted" role="status">
+          {autoStatus}
+        </p>
+      )}
       {goal ? (
         <>
           <section className="savings-goal-progress" aria-label="절약 목표 진행률">
@@ -182,16 +297,33 @@ export default function SavingsGoalPage({ navigate }) {
               max={goal.target}
               value={Math.min(goal.target, saved)}
             />
+            {browserOnly && month <= currentMonth && (
+              <div className="savings-goal-sources">
+                <span>
+                  해지로 줄인 월 고정비{" "}
+                  {Number.isFinite(automaticSaved) ? formatWon(automaticSaved) : "—"}{" "}
+                  <small>(예상)</small>
+                </span>
+                <span>직접 기록 {formatWon(manualSaved)}</span>
+                <small>
+                  {report.error
+                    ? "해지 절약액을 불러오지 못했습니다."
+                    : "같은 절약을 두 번 세지 않도록 둘 중 높은 금액을 반영합니다."}
+                </small>
+              </div>
+            )}
             <div className="savings-goal-progress-bottom">
               <p>
                 {saved >= goal.target
-                  ? "절약 목표를 달성했습니다."
+                  ? saved > manualSaved
+                    ? "예상 절약액으로 목표에 도달했습니다."
+                    : "절약 목표를 달성했습니다."
                   : `목표까지 ${formatWon(goal.target - saved)} 남았습니다.`}
               </p>
               <button
                 type="button"
                 className="danger small"
-                disabled={resource.busy}
+                disabled={resource.busy || Boolean(taskDraft)}
                 onClick={deleteGoal}
               >
                 목표 삭제
@@ -202,11 +334,83 @@ export default function SavingsGoalPage({ navigate }) {
             <section className="savings-goal-panel">
               <header>
                 <h2>실천 체크리스트</h2>
-                <span>
-                  {checked} / {tasks.length} 완료
-                </span>
+                <div className="savings-checklist-actions">
+                  <span>
+                    {checked} / {tasks.length} 완료
+                  </span>
+                  {!taskDraft && (
+                    <button
+                      type="button"
+                      className="secondary small"
+                      disabled={resource.busy}
+                      onClick={openTaskEditor}
+                    >
+                      실천 목표 수정
+                    </button>
+                  )}
+                </div>
               </header>
-              {tasks.length ? (
+              {taskDraft ? (
+                <form
+                  className="savings-task-editor"
+                  aria-label="실천 목표 수정"
+                  onSubmit={saveTasks}
+                >
+                  {resource.error && (
+                    <p role="alert" className="error">
+                      {resource.error}
+                    </p>
+                  )}
+                  {taskDraft.map((item, index) => (
+                    <div className="savings-task-input" key={item.id}>
+                      <input
+                        aria-label={`실천 항목 ${index + 1}`}
+                        placeholder="실천 항목 입력"
+                        required
+                        maxLength={120}
+                        value={item.text}
+                        disabled={resource.busy}
+                        onChange={(event) => {
+                          const text = event.target.value;
+                          setTaskDraft((rows) =>
+                            rows.map((row) => (row.id === item.id ? { ...row, text } : row)),
+                          );
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="danger small"
+                        aria-label={`실천 항목 ${index + 1} 삭제`}
+                        disabled={resource.busy}
+                        onClick={() =>
+                          setTaskDraft((rows) => rows.filter((row) => row.id !== item.id))
+                        }
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="secondary small"
+                    disabled={resource.busy || taskDraft.length >= 20}
+                    onClick={() => {
+                      const id = nextTaskId.current++;
+                      setTaskDraft((rows) => [...rows, { id, text: "", completed: false }]);
+                    }}
+                  >
+                    ＋ 항목 추가
+                  </button>
+                  <FormActions
+                    busy={resource.busy}
+                    onCancel={() => {
+                      resource.setError("");
+                      setTaskDraft(null);
+                    }}
+                    label="실천 항목 저장"
+                  />
+                </form>
+              ) : tasks.length ? (
                 <ul className="savings-checklist">
                   {tasks.map((task, index) => (
                     <li key={task}>
@@ -223,7 +427,7 @@ export default function SavingsGoalPage({ navigate }) {
                   ))}
                 </ul>
               ) : (
-                <Empty>목표 수정에서 실천 항목을 추가해주세요.</Empty>
+                <Empty>실천 목표 수정에서 항목을 추가해주세요.</Empty>
               )}
               <button type="button" className="secondary small" onClick={() => navigate("trials")}>
                 무료체험 관리 →
@@ -237,7 +441,7 @@ export default function SavingsGoalPage({ navigate }) {
                 <button
                   type="button"
                   className="primary"
-                  disabled={resource.busy}
+                  disabled={resource.busy || Boolean(taskDraft)}
                   onClick={() => openEntry()}
                 >
                   ＋ 절약 내역 기록
@@ -257,7 +461,7 @@ export default function SavingsGoalPage({ navigate }) {
                           <button
                             type="button"
                             className="secondary small"
-                            disabled={resource.busy}
+                            disabled={resource.busy || Boolean(taskDraft)}
                             onClick={() => openEntry(record)}
                           >
                             수정
@@ -266,7 +470,7 @@ export default function SavingsGoalPage({ navigate }) {
                         <button
                           type="button"
                           className="danger small"
-                          disabled={resource.busy}
+                          disabled={resource.busy || Boolean(taskDraft)}
                           onClick={() => removeEntry(record.id)}
                         >
                           삭제
@@ -286,6 +490,9 @@ export default function SavingsGoalPage({ navigate }) {
         !resource.loading && (
           <section className="savings-goal-panel savings-goals-empty">
             <h2>{monthNumber}월 절약 목표가 없습니다</h2>
+            {Number.isFinite(automaticSaved) && (
+              <p className="muted">해지로 줄인 월 고정비 {formatWon(automaticSaved)} (예상)</p>
+            )}
             <button type="button" className="primary" onClick={openGoal}>
               새 목표 만들기
             </button>

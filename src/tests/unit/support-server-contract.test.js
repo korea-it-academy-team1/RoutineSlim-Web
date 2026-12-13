@@ -27,6 +27,24 @@ it("loads published notices and FAQ as a guest", async () => {
   }
 });
 
+it("uses the same Bearer authentication as the app when reading support content", async () => {
+  const fetch = vi.fn().mockImplementation(() => response([]));
+  vi.stubGlobal("fetch", fetch);
+  storeMemberSession(memberId, false, {
+    accessToken: "access-token",
+    refreshToken: "refresh-token",
+  });
+  for (const path of [
+    "/api/v1/support/notices",
+    "/api/v1/support/notices/1",
+    "/api/v1/support/faqs",
+  ]) {
+    await apiRequest(path);
+    expect(fetch.mock.lastCall[1].headers.Authorization).toBe("Bearer access-token");
+    expect(fetch.mock.lastCall[1].headers).not.toHaveProperty("X-Member-Id");
+  }
+});
+
 it("keeps the member session when admin content is forbidden", async () => {
   storeMemberSession(memberId, false);
   const fetch = vi

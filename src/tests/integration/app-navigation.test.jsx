@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import App from "../../app/App";
 import { apiRequest } from "../../shared/api/apiClient";
 vi.mock("../../shared/api/apiClient", () => ({ apiRequest: vi.fn() }));
@@ -7,7 +7,11 @@ vi.mock("../../shared/lib/format", async () => {
   const actual = await vi.importActual("../../shared/lib/format");
   return { ...actual, getTodayDate: () => "2026-10-24" };
 });
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+});
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   cleanup();
   apiRequest.mockReset();
@@ -76,4 +80,68 @@ it("guests can open the public introduction and customer center", async () => {
   fireEvent.click(screen.getAllByRole("button", { name: "고객센터", exact: true })[0]);
   await screen.findByRole("heading", { name: "고객센터", level: 1 });
   expect(screen.getByRole("button", { name: "로그인 후 문의하기" })).toBeTruthy();
+});
+
+it("searches pages by feature name and goes straight to the matching screen", async () => {
+  apiRequest.mockImplementation(async (path) => api(path));
+  render(<App />);
+  await screen.findByRole("heading", { name: "내 구독 한눈에 보기" });
+  fireEvent.click(screen.getByRole("button", { name: "화면 찾기" }));
+  const dialog = within(screen.getByRole("dialog", { name: "화면 찾기" }));
+  fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "공지사항" } });
+  expect(dialog.queryByRole("button", { name: "구독 비교" })).toBeNull();
+  fireEvent.click(dialog.getByRole("button", { name: "고객센터" }));
+  await screen.findByRole("heading", { name: "고객센터", level: 1 });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("resumes the requested protected page after signing in", async () => {
+  window.history.replaceState({}, "", "/#payments/2026-11");
+  apiRequest.mockImplementation(async (path) => {
+    if (path === "/api/me") throw Error("Unauthorized");
+    if (path === "/api/login") return { id: "member" };
+    return api(path);
+  });
+  render(<App />);
+  await screen.findByRole("heading", { name: "로그인", exact: true });
+  fireEvent.change(screen.getByLabelText("아이디"), { target: { value: "member" } });
+  fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "로그인", exact: true }));
+  await screen.findByRole("heading", { name: "결제 내역", level: 1 });
+  expect(screen.getByLabelText("결제 조회 월").value).toBe("2026-11");
+});
+
+it("opens the calendar with the selected upcoming payment date", async () => {
+  apiRequest.mockImplementation(async (path) => {
+    if (path === "/api/v1/reminders")
+      return [
+        {
+          subscriptionId: "sub",
+          name: "결제 예정 구독",
+          date: "2026-10-28",
+          daysUntil: 4,
+          amount: 9900,
+        },
+      ];
+    if (path.includes("/calendar/events"))
+      return [
+        {
+          subscriptionId: "sub",
+          name: "결제 예정 구독",
+          date: "2026-10-28",
+          amount: 9900,
+          projected: true,
+        },
+      ];
+    return api(path);
+  });
+  render(<App />);
+  const reminder = await screen.findByRole("button", { name: /결제 예정 구독/ });
+  fireEvent.click(reminder);
+  await screen.findByRole("heading", { name: "10월 28일 결제 일정" });
+  expect(
+    (await screen.findByRole("button", { name: /10월 28일 결제 1건/ })).getAttribute(
+      "aria-pressed",
+    ),
+  ).toBe("true");
 });

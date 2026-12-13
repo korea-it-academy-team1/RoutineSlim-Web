@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { signup } from "../api/authApi";
+import { getApiConfig } from "../../../shared/api/apiConfig";
+import { isEmail, validatePassword } from "./accountFormValidation";
 
 export default function SignupForm({ onComplete, onCancel }) {
+  const server = getApiConfig().mode === "server-dev";
   const [values, setValues] = useState({
     memberName: "",
     memberPassword: "",
@@ -44,13 +47,15 @@ export default function SignupForm({ onComplete, onCancel }) {
       return;
     }
     if (!checkMemberName()) return;
-    if (values.memberPassword !== values.confirmPassword) {
-      setError("비밀번호가 일치하지 않습니다.");
-      return;
-    }
-    if (new TextEncoder().encode(values.memberPassword).length > 72) {
-      setError("비밀번호는 UTF-8 기준 72바이트 이하로 입력해주세요.");
-      return;
+    const invalid = validatePassword(values.memberPassword, values.confirmPassword);
+    if (invalid) return setError(invalid);
+    const email = values.email.trim();
+    const phone = values.phone.trim();
+    if (server) {
+      if (!email || !phone) return setError("이메일과 전화번호를 입력해 주세요.");
+      if (!isEmail(email)) return setError("이메일 형식을 확인해 주세요.");
+      if (!/^[0-9-]+$/.test(phone) || !/^\d{10,11}$/.test(phone.replace(/-/g, "")))
+        return setError("전화번호는 숫자와 - 로 10~11자리를 입력해 주세요.");
     }
     pending.current = true;
     setBusy(true);
@@ -59,8 +64,8 @@ export default function SignupForm({ onComplete, onCancel }) {
         memberName: values.memberName.trim(),
         memberPassword: values.memberPassword,
         name: values.name.trim(),
-        email: values.email.trim() || null,
-        phone: values.phone.trim() || null,
+        email: email || null,
+        phone: phone || null,
       });
       onComplete(values.memberName.trim());
     } catch (err) {
@@ -79,8 +84,8 @@ export default function SignupForm({ onComplete, onCancel }) {
     ["memberPassword", "비밀번호", "password", 72, "new-password", true],
     ["confirmPassword", "비밀번호 확인", "password", 72, "new-password", true],
     ["name", "이름", "text", 50, "name", true],
-    ["email", "이메일 (선택)", "email", 255, "email", false],
-    ["phone", "전화번호 (선택)", "tel", 30, "tel", false],
+    ["email", server ? "이메일" : "이메일 (선택)", "email", 255, "email", server],
+    ["phone", server ? "전화번호" : "전화번호 (선택)", "tel", 30, "tel", server],
   ];
   return (
     <>

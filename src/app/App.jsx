@@ -26,10 +26,11 @@ import AdminPage from "../features/admin/pages/AdminPage";
 import * as authApi from "../features/auth/api/authApi";
 import * as adminApi from "../features/admin/api/adminApi";
 import * as notificationsApi from "../features/notifications/api/notificationsApi";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import AppLayout from "./layout/AppLayout";
 import BrandLogo from "../shared/components/BrandLogo";
+const publicPages = new Set(["login", "about", "support"]);
 export default function App() {
   const [user, setUser] = useState(null),
     [loading, setLoading] = useState(true),
@@ -37,6 +38,7 @@ export default function App() {
     [admin, setAdmin] = useState(false),
     [checkingAdmin, setCheckingAdmin] = useState(false),
     [unread, setUnread] = useState(0);
+  const returnAfterLogin = useRef(null);
   function navigate(key, id = null) {
     if (!routeKeys.has(key)) key = "dashboard";
     setRoute({ key, id });
@@ -66,7 +68,10 @@ export default function App() {
       setRoute(currentRoute());
     }
     function expired() {
+      const destination = currentRoute();
       setUser(null);
+      if (publicPages.has(destination.key)) return;
+      returnAfterLogin.current = destination;
       navigate("login");
     }
     window.addEventListener("hashchange", changed);
@@ -77,6 +82,9 @@ export default function App() {
       window.removeEventListener("routineslim:unauthorized", expired);
     };
   }, []);
+  useEffect(() => {
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  }, [route.key, route.id]);
   useEffect(() => {
     let active = true;
     setAdmin(false);
@@ -133,6 +141,7 @@ export default function App() {
   async function logout() {
     try {
       await authApi.logout();
+      returnAfterLogin.current = null;
       setUser(null);
       setAdmin(false);
       navigate("login");
@@ -171,8 +180,16 @@ export default function App() {
     return (
       <LoginPage
         onLogin={(id) => {
+          const destination =
+            route.key === "login" && route.id === "support"
+              ? route
+              : returnAfterLogin.current || route;
+          returnAfterLogin.current = null;
           setUser(id);
-          navigate("dashboard");
+          if (destination.key === "login" && destination.id === "support")
+            navigate("support", "chat");
+          else if (publicPages.has(destination.key)) navigate("dashboard");
+          else navigate(destination.key, destination.id);
         }}
         onAbout={() => navigate("about")}
         onSupport={() => navigate("support")}
@@ -180,8 +197,9 @@ export default function App() {
     );
   }
   const props = { navigate, user };
+  const currentPage = route.key === "login" ? "dashboard" : route.key;
   let content;
-  switch (route.key) {
+  switch (currentPage) {
     case "receipt-scan":
       content = <ReceiptScanPage navigate={navigate} />;
       break;
@@ -189,7 +207,12 @@ export default function App() {
       content = (railSlot) => <DashboardPage {...props} railSlot={railSlot} />;
       break;
     case "subscriptions":
-      content = <SubscriptionsPage onDetails={(id) => navigate("subscription-detail", id)} />;
+      content = (
+        <SubscriptionsPage
+          openNew={route.id === "new"}
+          onDetails={(id) => navigate("subscription-detail", id)}
+        />
+      );
       break;
     case "payments":
       content = <PaymentHistoryPage key={route.id} initialMonth={route.id} />;
@@ -198,7 +221,7 @@ export default function App() {
       content = <CommunityPage key={user} user={user} initialPostId={route.id} />;
       break;
     case "calendar":
-      content = <PaymentCalendarPage />;
+      content = <PaymentCalendarPage key={route.id} initialDate={route.id} />;
       break;
     case "savings":
       content = <SavingsAnalysisPage user={user} />;
@@ -241,7 +264,7 @@ export default function App() {
       content = <CommunityActivityPage navigate={navigate} />;
       break;
     case "support":
-      content = <SupportCenterPage {...props} />;
+      content = <SupportCenterPage key={route.id} {...props} initialChat={route.id === "chat"} />;
       break;
     case "notifications":
       content = <NotificationCenterPage navigate={navigate} />;
@@ -267,7 +290,13 @@ export default function App() {
       content = <DashboardPage {...props} />;
   }
   return (
-    <AppLayout unread={unread} admin={admin} page={route.key} setPage={navigate} onLogout={logout}>
+    <AppLayout
+      unread={unread}
+      admin={admin}
+      page={currentPage}
+      setPage={navigate}
+      onLogout={logout}
+    >
       {content}
     </AppLayout>
   );

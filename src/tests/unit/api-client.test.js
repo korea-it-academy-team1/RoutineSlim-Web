@@ -110,6 +110,7 @@ describe("optional Server-dev bridge", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       memberName: "tester",
       memberPassword: "not-stored",
+      keepLoggedIn: true,
     });
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("not-stored");
     expect(localStorage.getItem("routineslim.server-dev.member.v1")).toBe(MEMBER);
@@ -122,6 +123,76 @@ describe("optional Server-dev bridge", () => {
     ).rejects.toThrow("UUID");
     fetchMock.mockResolvedValueOnce(response({ detail: "로그인이 필요합니다." }, 401));
     await expect(apiRequest("/api/me")).rejects.toThrow("로그인");
+  });
+  it("uses the current server's JWT after login and rotates it once for concurrent requests", async () => {
+    const apiRequest = await api("server-dev");
+    const tokens = { accessToken: "first-access", refreshToken: "first-refresh", expiresIn: 1800 };
+    const rotated = { accessToken: "next-access", refreshToken: "next-refresh", expiresIn: 1800 };
+    fetchMock.mockImplementation(async (path, options) => {
+      if (path === "/auth/login") return response(tokens);
+      if (path === "/auth/refresh") {
+        expect(options.headers).not.toHaveProperty("Authorization");
+        expect(JSON.parse(options.body)).toEqual({ refreshToken: tokens.refreshToken });
+        return response(rotated);
+      }
+      if (path === "/auth/logout") {
+        expect(JSON.parse(options.body)).toEqual({ refreshToken: rotated.refreshToken });
+        return response(null);
+      }
+      expect(options.headers).not.toHaveProperty("X-Member-Id");
+      if (path === "/users/me") return response({ memberId: MEMBER });
+      if (options.headers.Authorization === "Bearer first-access") return response(null, 401);
+      expect(options.headers.Authorization).toBe("Bearer next-access");
+      return response([]);
+    });
+    await expect(
+      apiRequest("/api/login", {
+        method: "POST",
+        body: { id: "tester", password: "new-password" },
+      }),
+    ).resolves.toEqual({ id: MEMBER });
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe("Bearer first-access");
+    await expect(apiRequest("/api/me")).resolves.toEqual({ id: MEMBER });
+    await Promise.all([apiRequest("/api/v1/subscriptions"), apiRequest("/api/v1/subscriptions")]);
+    expect(fetchMock.mock.calls.filter(([path]) => path === "/auth/refresh")).toHaveLength(1);
+    expect(sessionStorage.getItem("routineslim.server-dev.member.v1")).toContain("next-refresh");
+    await apiRequest("/api/logout", { method: "POST" });
+    expect(sessionStorage.getItem("routineslim.server-dev.member.v1")).toBeNull();
+    expect(fetchMock.mock.lastCall[0]).toBe("/auth/logout");
+  });
+
+  it("maps login-page recovery to the same public endpoints and string responses as the app", async () => {
+    const apiRequest = await api("server-dev");
+    const account = { memberName: "tester", email: "tester@example.test" };
+    const cases = [
+      ["find-id", "/auth/find-id", { name: "테스트", email: account.email }, '"tes***"', "tes***"],
+      ["send-code", "/auth/password/send-code", account, "", null],
+      [
+        "verify-code",
+        "/auth/password/verify-code",
+        { ...account, code: "012345" },
+        '"one-time-token"',
+        "one-time-token",
+      ],
+      [
+        "reset",
+        "/auth/password/reset",
+        { resetToken: "one-time-token", newPassword: "changed123" },
+        "",
+        null,
+      ],
+    ];
+    for (const [action, endpoint, body, serverBody, result] of cases) {
+      fetchMock.mockResolvedValueOnce(response(serverBody));
+      await expect(
+        apiRequest(`/api/auth/recovery/${action}`, { method: "POST", body }),
+      ).resolves.toBe(result);
+      const [path, options] = fetchMock.mock.lastCall;
+      expect(path).toBe(endpoint);
+      expect(options).toMatchObject({ credentials: "omit", body: JSON.stringify(body) });
+      expect(options.headers).not.toHaveProperty("X-Member-Id");
+      expect(options.headers).not.toHaveProperty("Authorization");
+    }
   });
   it("converts all subscription states and sends member header", async () => {
     vi.stubEnv("VITE_SERVER_CATEGORY_IDS", '{"영상":4}');

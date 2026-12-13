@@ -4,8 +4,11 @@ import AccountDataTools from "../components/AccountDataTools";
 import { getApiConfig } from "../../../shared/api/apiConfig";
 import * as accountApi from "../api/accountApi";
 import React, { useEffect, useRef, useState } from "react";
+import AccountRecoveryDialog from "../../auth/components/AccountRecoveryDialog";
 
 export default function ProfilePage({ onDeleted }) {
+  const server = getApiConfig().mode === "server-dev";
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [profile, setProfile] = useState(null),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
@@ -178,7 +181,6 @@ export default function ProfilePage({ onDeleted }) {
         <p>계정 정보를 안전하게 관리하세요.</p>
       </div>
       <FormFeedback error={error} message={message} />
-      {getApiConfig().mode === "server-dev" && <UsageCheckPanel />}
       {profile ? (
         <div className="panel">
           <div className="profile-hero">
@@ -284,6 +286,7 @@ export default function ProfilePage({ onDeleted }) {
       ) : !error ? (
         <p>회원정보를 불러오는 중...</p>
       ) : null}
+      {server && <UsageCheckPanel />}
       {profile?.emailVerified && !profile.id?.startsWith("oauth_") && (
         <div className="panel">
           <h2>이메일 변경</h2>
@@ -346,35 +349,49 @@ export default function ProfilePage({ onDeleted }) {
       )}
       <div className="panel">
         <h2>비밀번호 변경</h2>
-        <form className="profile-form" onSubmit={changePassword}>
-          <label>
-            현재 비밀번호
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-          </label>
-          <label>
-            새 비밀번호 (8자 이상)
-            <input
-              type="password"
-              minLength={8}
-              maxLength={128}
-              autoComplete="new-password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </label>
-          <button className="primary" disabled={busy}>
-            비밀번호 변경
-          </button>
-        </form>
-        <p className="muted">소셜 로그인 전용 계정은 별도 비밀번호가 없을 수 있습니다.</p>
+        {server ? (
+          <>
+            <p className="muted">가입 이메일로 인증한 뒤 새 비밀번호를 설정할 수 있습니다.</p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setShowPasswordReset(true)}
+              disabled={!profile?.email || busy}
+            >
+              이메일로 비밀번호 재설정
+            </button>
+          </>
+        ) : (
+          <form className="profile-form" onSubmit={changePassword}>
+            <label>
+              현재 비밀번호
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </label>
+            <label>
+              새 비밀번호 (8자 이상)
+              <input
+                type="password"
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </label>
+            <button className="primary" disabled={busy}>
+              비밀번호 변경
+            </button>
+          </form>
+        )}
       </div>
+      {server && <AccountDataTools />}
       <div className="panel">
         <h2>회원 탈퇴</h2>
         <p className="muted">
@@ -384,7 +401,19 @@ export default function ProfilePage({ onDeleted }) {
           회원 탈퇴
         </button>
       </div>
-      {getApiConfig().mode === "server-dev" && <AccountDataTools />}
+      {showPasswordReset && (
+        <AccountRecoveryDialog
+          type="password"
+          email={savedProfile.current?.email}
+          memberName={savedProfile.current?.id}
+          onClose={() => setShowPasswordReset(false)}
+          onComplete={() => {
+            setShowPasswordReset(false);
+            setError("");
+            setMessage("비밀번호를 변경했습니다. 다음 로그인부터 새 비밀번호를 사용하세요.");
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -5,14 +5,15 @@ import * as savingsApi from "../../savings/api/savingsApi";
 import * as subscriptionsApi from "../../subscriptions/api/subscriptionsApi";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import DraggableSavingsCard from "../components/DraggableSavingsCard";
+import DashboardSavingsCard from "../components/DraggableSavingsCard";
+import { billingCycleLabel } from "../../subscriptions/utils/billingCycle";
 import { isBillableStatus } from "../../../shared/lib/subscriptionRules";
 import { SUBSCRIPTION_STATUS_LABELS } from "../../subscriptions/utils/subscriptionStatus";
 import { getMonthlyPaymentSummary } from "../../payments/api/paymentsApi";
 import { formatWon, getTodayDate } from "../../../shared/lib/format";
 import ServiceBadge from "../../subscriptions/components/ServiceBadge";
 import MonthlySpendingChart from "../../../shared/components/charts/MonthlySpendingChart";
-export default function DashboardPage({ navigate, user, railSlot }) {
+export default function DashboardPage({ navigate, railSlot }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -131,19 +132,14 @@ export default function DashboardPage({ navigate, user, railSlot }) {
       {railSlot &&
         data &&
         createPortal(
-          <DraggableSavingsCard
-            key={user}
-            user={user}
-            subscriptions={data.subscriptions}
-            navigate={navigate}
-          />,
+          <DashboardSavingsCard subscriptions={data.subscriptions} navigate={navigate} />,
           railSlot,
         )}
       <div className="heading dashboard-heading">
         <div>
           <h1>내 구독 한눈에 보기</h1>
         </div>
-        <button className="primary" onClick={() => navigate("subscriptions")}>
+        <button className="primary" onClick={() => navigate("subscriptions", "new")}>
           ＋ 구독 등록
         </button>
       </div>
@@ -237,9 +233,7 @@ export default function DashboardPage({ navigate, user, railSlot }) {
                       <td>
                         <CategoryBadge category={x.category} />
                       </td>
-                      <td>
-                        {x.cycle === "yearly" ? "매년" : x.cycle === "weekly" ? "매주" : "매월"}
-                      </td>
+                      <td>{billingCycleLabel(x.cycle, x.cycleInterval)}</td>
                       <td>
                         <b>{formatWon(x.amount)}</b>
                       </td>
@@ -268,8 +262,8 @@ export default function DashboardPage({ navigate, user, railSlot }) {
                 <span>▦</span>
                 <h3>첫 구독을 등록해보세요</h3>
                 <p>서비스를 추가하면 지출 분석이 여기에 표시됩니다.</p>
-                <button className="secondary" onClick={() => navigate("subscriptions")}>
-                  구독 관리하기
+                <button className="secondary" onClick={() => navigate("subscriptions", "new")}>
+                  첫 구독 등록
                 </button>
               </div>
             )}

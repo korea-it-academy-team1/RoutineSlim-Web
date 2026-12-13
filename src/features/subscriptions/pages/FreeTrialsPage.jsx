@@ -17,14 +17,18 @@ export default function FreeTrialsPage() {
   const resource = useApiResource(subscriptionsApi.getTrialsPath(), { live: true }),
     [filter, setFilter] = useState("ALL"),
     [form, setForm] = useState(null);
-  const items = resource.data || [];
-  const days = (x) =>
-    Math.round(
-      (new Date(x.endDate + "T00:00:00") - new Date(getTodayDate() + "T00:00:00")) / 86400000,
-    );
+  const items = Array.isArray(resource.data) ? resource.data : [];
+  const today = getTodayDate();
+  const days = (x) => Math.round((Date.parse(x.endDate) - Date.parse(today)) / 86400000);
   const active = items.filter((x) => x.status === "ACTIVE"),
     soon = active.filter((x) => days(x) >= 0 && days(x) <= 7);
-  const visible = items.filter((x) => filter === "ALL" || x.status === filter);
+  const visible = (
+    filter === "SOON" ? [...soon] : items.filter((x) => filter === "ALL" || x.status === filter)
+  ).sort(
+    (a, b) =>
+      Number(a.status !== "ACTIVE") - Number(b.status !== "ACTIVE") ||
+      (a.endDate || "9999").localeCompare(b.endDate || "9999"),
+  );
   function open(item) {
     resource.setError("");
     setForm(
@@ -70,98 +74,91 @@ export default function FreeTrialsPage() {
         </button>
       </Heading>
       <Status resource={resource} />
-      <Stats
-        items={[
-          ["진행 중인 무료체험", active.length + "개"],
-          ["7일 이내 종료", soon.length + "개"],
-          [
-            "예상 유료 전환 금액",
-            formatWon(soon.reduce((n, x) => n + x.amount, 0)),
-            "7일 이내 종료 항목 기준",
-          ],
-        ]}
-      />
+      {resource.data && (
+        <Stats
+          items={[
+            ["진행 중인 무료체험", active.length + "개"],
+            ["7일 이내 종료", soon.length + "개"],
+            [
+              "예상 유료 전환 금액",
+              formatWon(soon.reduce((n, x) => n + x.amount, 0)),
+              "7일 이내 종료 항목 기준",
+            ],
+          ]}
+        />
+      )}
       <p className="feature-note">
         실제 해지는 해당 서비스에서 진행한 후 ‘해지 확인’을 표시해주세요. 종료 알림은 알림센터에서
         확인합니다.
       </p>
-      <div className="feature-split">
+      <div>
         <div className="panel">
           <h2>내 무료체험</h2>
           <Tabs
             values={[
               ["ALL", "전체"],
+              ["SOON", "7일 이내 종료"],
               ["ACTIVE", "진행 중"],
               ["CANCELLED", "해지 확인"],
             ]}
             value={filter}
             onChange={setFilter}
           />
-          {visible.length ? (
-            visible.map((x) => (
-              <div className="feature-row" key={x.id}>
-                <span className="feature-service-icon">{x.name.slice(0, 1)}</span>
-                <div className="feature-grow">
-                  <b>{x.name}</b>
-                  <p>
-                    <CategoryBadge category={x.category} /> · {x.endDate} 종료 · {x.notifyDays}일 전
-                    알림
-                  </p>
+          {visible.length
+            ? visible.map((x) => (
+                <div className="feature-row" key={x.id}>
+                  <span className="feature-service-icon">{x.name.slice(0, 1)}</span>
+                  <div className="feature-grow">
+                    <b>{x.name}</b>
+                    <p>
+                      <CategoryBadge category={x.category} /> · {x.endDate} 종료 · {x.notifyDays}일
+                      전 알림
+                    </p>
+                  </div>
+                  <strong>{formatWon(x.amount)}</strong>
+                  <span className={"feature-pill " + (days(x) <= 3 ? "warning" : "")}>
+                    {x.status === "CANCELLED"
+                      ? "해지 확인"
+                      : days(x) < 0
+                        ? "종료일 지남"
+                        : days(x) === 0
+                          ? "오늘 종료"
+                          : "D−" + days(x)}
+                  </span>
+                  <div className="feature-actions">
+                    <button
+                      className="secondary small"
+                      disabled={resource.busy}
+                      onClick={() => open(x)}
+                    >
+                      수정
+                    </button>
+                    <button
+                      className="secondary small"
+                      disabled={resource.busy}
+                      onClick={() => status(x)}
+                    >
+                      {x.status === "ACTIVE" ? "해지 확인" : "진행 중으로"}
+                    </button>
+                    <button
+                      className="danger small"
+                      disabled={resource.busy}
+                      onClick={() => remove(x)}
+                    >
+                      삭제
+                    </button>
+                  </div>
                 </div>
-                <strong>{formatWon(x.amount)}</strong>
-                <span className={"feature-pill " + (days(x) <= 3 ? "warning" : "")}>
-                  {x.status === "CANCELLED"
-                    ? "해지 확인"
-                    : days(x) < 0
-                      ? "종료일 지남"
-                      : days(x) === 0
-                        ? "오늘 종료"
-                        : "D−" + days(x)}
-                </span>
-                <div className="feature-actions">
-                  <button
-                    className="secondary small"
-                    disabled={resource.busy}
-                    onClick={() => open(x)}
-                  >
-                    수정
-                  </button>
-                  <button
-                    className="secondary small"
-                    disabled={resource.busy}
-                    onClick={() => status(x)}
-                  >
-                    {x.status === "ACTIVE" ? "해지 확인" : "진행 중으로"}
-                  </button>
-                  <button
-                    className="danger small"
-                    disabled={resource.busy}
-                    onClick={() => remove(x)}
-                  >
-                    삭제
-                  </button>
-                </div>
-              </div>
-            ))
-          ) : (
-            <Empty>무료체험을 등록하면 종료 일정이 표시됩니다.</Empty>
-          )}
+              ))
+            : !resource.loading &&
+              !resource.error && (
+                <Empty>
+                  {filter === "ALL"
+                    ? "무료체험을 등록하면 종료 일정이 표시됩니다."
+                    : "선택한 조건에 맞는 무료체험이 없습니다."}
+                </Empty>
+              )}
         </div>
-        <aside className="panel">
-          <h2>다가오는 종료일</h2>
-          {soon.length ? (
-            soon.map((x) => (
-              <div className="feature-timeline" key={x.id}>
-                <b>{x.endDate}</b>
-                <p>
-                  {x.name} · {formatWon(x.amount)}
-                </p>
-              </div>
-            ))
-          ) : (
-            <Empty>7일 이내 종료되는 무료체험이 없습니다.</Empty>
-          )}
-        </aside>
       </div>
       {form && (
         <Modal

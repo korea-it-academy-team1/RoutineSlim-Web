@@ -24,6 +24,9 @@ function validate(data) {
     !data.notifications
   )
     fail("백업 데이터 형식을 확인해주세요.");
+  const skipped = data.autoGoalSkippedMonths ?? [];
+  if (!Array.isArray(skipped) || skipped.length > 3600 || skipped.some((value) => !month(value)))
+    fail("자동 목표 등록 설정의 월을 확인해주세요.");
   for (const key of ["read", "dismissed"]) {
     const list = data.notifications[key];
     if (!Array.isArray(list) || list.length > 1000 || list.some((x) => !text(x, 200)))
@@ -110,6 +113,10 @@ export function validateBrowserBackup(member, body) {
     fail("이 계정의 RoutineSlim 백업 파일이 아닙니다.");
   return validate(body.data);
 }
+function skipAutomaticGoal(data, selectedMonth) {
+  data.autoGoalSkippedMonths = [...new Set([...(data.autoGoalSkippedMonths ?? []), selectedMonth])];
+}
+
 export function requestBrowserData(member, route, method, body, query) {
   if (route === "/api/v1/browser-data" && method === "PUT") {
     const restored = validateBrowserBackup(member, body);
@@ -143,6 +150,7 @@ export function requestBrowserData(member, route, method, body, query) {
       entries: goal?.entries || [],
       saved,
       percent: goal ? Math.round((saved / goal.target) * 100) : 0,
+      autoRegistrationSkipped: data.autoGoalSkippedMonths?.includes(selected) ?? false,
     };
   }
   const match = route.match(/^\/api\/v1\/goals(?:\/([^/]+))?(?:\/(savings))?$/);
@@ -162,8 +170,16 @@ export function requestBrowserData(member, route, method, body, query) {
     ) {
       if (current?.entries.length && body.month !== current.month)
         fail("절약 내역이 있는 목표의 월은 변경할 수 없습니다.");
-      if (data.goals.some((goal) => goal.month === body.month && goal.id !== current?.id))
-        fail("해당 월에 이미 절약 목표가 있습니다.");
+      const duplicate = data.goals.some(
+        (goal) => goal.month === body.month && goal.id !== current?.id,
+      );
+      if (
+        method === "POST" &&
+        body.automatic === true &&
+        (duplicate || data.autoGoalSkippedMonths?.includes(body.month))
+      )
+        return null;
+      if (duplicate) fail("해당 월에 이미 절약 목표가 있습니다.");
       const goal = {
         id: current?.id || id(),
         title: body.title,
@@ -173,13 +189,16 @@ export function requestBrowserData(member, route, method, body, query) {
         completed: body.completed,
         entries: current?.entries || [],
       };
-      if (current) data.goals[data.goals.indexOf(current)] = goal;
-      else data.goals.push(goal);
+      if (current) {
+        if (current.month !== goal.month) skipAutomaticGoal(data, current.month);
+        data.goals[data.goals.indexOf(current)] = goal;
+      } else data.goals.push(goal);
       save(member, data);
       return goal;
     }
     if (!match[2] && method === "DELETE" && current) {
       data.goals = data.goals.filter((g) => g.id !== current.id);
+      skipAutomaticGoal(data, current.month);
       save(member, data);
       return null;
     }

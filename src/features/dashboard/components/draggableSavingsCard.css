@@ -1,97 +1,36 @@
 .dashboard-savings-card {
-  position: relative;
-  z-index: 2;
-  transform: translate(var(--card-x), var(--card-y));
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid #d4e7dd;
-  border-radius: 14px;
-  background: #f5fbf7;
-  color: #24473b;
-  box-shadow: 0 3px 12px #153e2120;
+  padding: 18px;
+  border: 1px solid #cde5d9;
+  border-radius: 15px;
+  background: #eff8f3;
+  color: #245243;
 }
-
-.dashboard-savings-card[data-dragging="true"] {
-  z-index: 8;
-  box-shadow: 0 12px 24px #153e2140;
+.workspace-layout .overview-rail .dashboard-savings-card h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
 }
-
-.dashboard-savings-card header,
-.dashboard-savings-card footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.layout .overview-rail .dashboard-savings-card h2 {
-  margin: 0;
-  font-size: 14px;
-  color: #24473b;
-}
-
 .dashboard-savings-card p {
+  color: #395d50;
   margin: 10px 0 4px;
-  color: #536b60;
-  font-size: 11px;
 }
-
 .dashboard-savings-card > strong,
 .dashboard-savings-card > b {
   display: block;
   overflow-wrap: anywhere;
 }
-
-.dashboard-savings-card > strong {
-  font-size: 13px;
-}
-
 .dashboard-savings-card > b {
   margin-top: 3px;
-  color: #205a46;
-  font-size: 21px;
+  font-size: 22px;
 }
-
 .dashboard-savings-card b > small {
-  font-size: 11px;
-  font-weight: 550;
+  font-size: 12px;
 }
-
 .dashboard-savings-card footer {
   margin-top: 12px;
 }
-
-.dashboard-savings-card .dashboard-savings-grip {
-  width: 32px;
-  min-height: 32px;
-  border: 1px solid #cee0d6;
-  border-radius: 8px;
-  background: #fff;
-  color: #30594a;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  font-size: 19px;
-  line-height: 1;
-}
-
-.dashboard-savings-card[data-dragging="true"] .dashboard-savings-grip {
-  cursor: grabbing;
-}
-
-.dashboard-savings-card button:focus-visible {
-  outline: 2px solid #32725b;
-  outline-offset: 2px;
-}
-
-@media (max-width: 1000px) {
-  .dashboard-savings-card {
-    transform: none;
-  }
-
-  .dashboard-savings-card .dashboard-savings-grip,
-  .dashboard-savings-card .dashboard-savings-reset {
-    display: none;
+@media (min-width: 1151px) {
+  .dashboard-savings-dock {
+    position: sticky;
+    top: calc(var(--workspace-header-height) + 16px);
   }
 }

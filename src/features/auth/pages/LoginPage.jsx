@@ -2,9 +2,9 @@ import { getApiConfig } from "../../../shared/api/apiConfig";
 import { isSocialProviderConfigured, loadGoogleIdentity } from "../social/oauthProviders";
 import { beginSocialLogin, finishSocialLogin, isSocialCallback } from "../social/socialLogin";
 import SignupForm from "../components/SignupForm";
+import AccountRecoveryDialog from "../components/AccountRecoveryDialog";
 import * as authApi from "../api/authApi";
 import BrandLogo from "../../../shared/components/BrandLogo";
-import { Modal } from "../../../shared/components/PagePrimitives";
 import "../styles/login.css";
 import React, { useEffect, useRef, useState } from "react";
 
@@ -12,7 +12,7 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
   const server = getApiConfig().mode === "server-dev";
   const googleConfigured = server && isSocialProviderConfigured("GOOGLE");
   const [googleReady, setGoogleReady] = useState(false);
-  const [googleError, setGoogleError] = useState("");
+  const [socialError, setSocialError] = useState("");
   useEffect(() => {
     if (!googleConfigured) return;
     let active = true;
@@ -20,9 +20,7 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
       .then(() => {
         if (active) setGoogleReady(true);
       })
-      .catch((error) => {
-        if (active) setGoogleError(error.message);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -36,6 +34,7 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
   const [recovery, setRecovery] = useState(null);
   const [notice, setNotice] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
     [busy, setBusy] = useState(false),
@@ -51,7 +50,7 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
         if (active) onLogin(account.id);
       })
       .catch((err) => {
-        if (active) setError(err.message);
+        if (active) setSocialError(err.message);
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -63,7 +62,7 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
   async function handleSocialLogin(provider) {
     if (busy) return;
     setBusy(true);
-    setError("");
+    setSocialError("");
     try {
       if (server && !isSocialProviderConfigured(provider)) {
         const label = socialProviders.find(([id]) => id === provider)[1];
@@ -74,15 +73,14 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
       if (server && provider === "GOOGLE" && !googleReady) {
         await loadGoogleIdentity();
         setGoogleReady(true);
-        setGoogleError("");
         setBusy(false);
-        setError("Google 로그인 준비가 완료되었습니다. 버튼을 다시 눌러주세요.");
+        setSocialError("Google 로그인 준비가 완료되었습니다. 버튼을 다시 눌러주세요.");
         return;
       }
       const account = await beginSocialLogin(provider, rememberMe);
       if (account) onLogin(account.id);
     } catch (err) {
-      setError(err.message);
+      setSocialError(err.message);
       setBusy(false);
     }
   }
@@ -103,73 +101,24 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
   return (
     <div className="reference-auth">
       <header className="login-brandbar">
-        <button className="login-brand" onClick={onAbout}>
+        <div className="login-brand">
           <BrandLogo english />
-        </button>
-        <span>구독·고정비 관리 플랫폼</span>
+        </div>
+        <nav className="login-site-links" aria-label="서비스 안내">
+          {onAbout && (
+            <button type="button" onClick={onAbout}>
+              서비스 소개
+            </button>
+          )}
+          {onSupport && (
+            <button type="button" onClick={onSupport}>
+              고객센터
+            </button>
+          )}
+        </nav>
       </header>
       <main className="login-shell">
-        <section className="login-story">
-          <span className="login-eyebrow">SMART FIXED COST MANAGEMENT</span>
-          <h1>
-            구독, 고정비를
-            <br />
-            한눈에 관리하세요.
-          </h1>
-          <p className="login-intro">
-            흩어진 구독과 고정비를 한곳에서 관리하고,
-            <br />
-            나에게 맞는 절감 솔루션을 만나보세요.
-          </p>
-          <div className="login-benefits">
-            {[
-              ["▣", "구독 관리", "모든 구독 서비스를 한곳에서"],
-              ["▥", "지출 분석", "월별 지출을 한눈에"],
-              ["▦", "캘린더", "결제 일정을 미리 확인"],
-              ["♧", "커뮤니티", "절약 노하우를 함께 공유"],
-            ].map(([icon, title, copy]) => (
-              <div key={title}>
-                <i aria-hidden="true">{icon}</i>
-                <span>
-                  <strong>{title}</strong>
-                  <small>{copy}</small>
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="login-preview">
-            <div className="login-preview-heading">
-              <b>
-                <BrandLogo english />
-              </b>
-              <small>대시보드 미리보기 · 예시</small>
-            </div>
-            <div className="login-preview-stats">
-              <div>
-                <small>이번 달 지출 금액</small>
-                <strong>₩ 42,500</strong>
-                <small>구독 현황을 한눈에</small>
-              </div>
-              <div>
-                <small>구독 서비스</small>
-                <strong>5개</strong>
-                <small>월별 구독 개수</small>
-              </div>
-              <div>
-                <small>절약 가능 금액</small>
-                <strong>₩ 15,000</strong>
-                <small>맞춤 절감 분석</small>
-              </div>
-            </div>
-            <div className="login-preview-bars" aria-hidden="true">
-              {[34, 58, 49, 77, 62, 91].map((height, i) => (
-                <i key={i} style={{ height: height + "%" }} />
-              ))}
-            </div>
-            <p>서비스 이해를 돕기 위한 화면 예시입니다.</p>
-          </div>
-        </section>
-        <section className="login-form-panel">
+        <section className="login-form-panel" aria-label={showSignupForm ? "회원가입" : "로그인"}>
           {showSignupForm ? (
             <SignupForm
               onCancel={() => setShowSignupForm(false)}
@@ -183,13 +132,14 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
             />
           ) : (
             <>
-              <h2>로그인</h2>
-              {notice && <p role="status">{notice}</p>}
-              <p className="login-subtitle">RoutineSlim에 로그인하고 나만의 구독을 관리하세요.</p>
+              <h1>로그인</h1>
+              {notice && (
+                <p className="login-notice" role="status">
+                  {notice}
+                </p>
+              )}
               <form onSubmit={handleLoginSubmit}>
-                <label htmlFor="signin-id">
-                  이메일 또는 아이디 <em>*</em>
-                </label>
+                <label htmlFor="signin-id">{server ? "아이디" : "이메일 또는 아이디"}</label>
                 <input
                   id="signin-id"
                   aria-label="아이디"
@@ -197,23 +147,30 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
                   required
                   maxLength={255}
                   autoComplete="username"
-                  placeholder="이메일 또는 아이디를 입력하세요"
+                  placeholder={server ? "아이디를 입력하세요" : "이메일 또는 아이디를 입력하세요"}
                   onChange={(e) => setUsername(e.target.value)}
                 />
-                <label htmlFor="signin-password">
-                  비밀번호 <em>*</em>
-                </label>
-                <input
-                  id="signin-password"
-                  aria-label="비밀번호"
-                  type="password"
-                  value={password}
-                  required
-                  maxLength={128}
-                  autoComplete="current-password"
-                  placeholder="비밀번호를 입력하세요"
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <label htmlFor="signin-password">비밀번호</label>
+                <div className="login-password-control">
+                  <input
+                    id="signin-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    required
+                    maxLength={128}
+                    autoComplete="current-password"
+                    placeholder="비밀번호를 입력하세요"
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label="비밀번호 표시"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                  >
+                    {showPassword ? "숨기기" : "보기"}
+                  </button>
+                </div>
                 <div className="login-options">
                   <label>
                     <input
@@ -224,80 +181,107 @@ export default function LoginPage({ onLogin, onAbout, onSupport }) {
                     로그인 상태 유지
                   </label>
                 </div>
+                {error && (
+                  <p className="login-error" role="alert">
+                    {error}
+                  </p>
+                )}
                 <button className="login-submit" disabled={busy}>
                   {busy ? "로그인 중..." : "로그인"}
                 </button>
               </form>
-              <nav className="login-help">
+              <nav className="login-help" aria-label="계정 찾기">
+                <button type="button" disabled={busy} onClick={() => setRecovery({ type: "id" })}>
+                  아이디 찾기
+                </button>
                 <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setRecovery({ type: "password" })}
+                >
+                  비밀번호 찾기
+                </button>
+              </nav>
+            </>
+          )}
+          {!showSignupForm && (
+            <>
+              <div className="social-login-actions" aria-label="소셜 로그인">
+                <p>또는 간편 로그인</p>
+                {socialError && (
+                  <p className="login-error" role="alert">
+                    {socialError}
+                  </p>
+                )}
+                {socialProviders.map(([provider, label]) => (
+                  <button
+                    key={provider}
+                    type="button"
+                    className={`social-login-button ${provider.toLowerCase()}`}
+                    disabled={busy}
+                    onClick={() => handleSocialLogin(provider)}
+                  >
+                    {label} 로그인
+                  </button>
+                ))}
+              </div>
+              <div className="login-register">
+                <span>처음이신가요?</span>
+                <button
+                  type="button"
                   disabled={busy}
                   onClick={() => {
                     setError("");
+                    setSocialError("");
                     setNotice("");
+                    setShowPassword(false);
                     setShowSignupForm(true);
                   }}
                 >
                   회원가입
                 </button>
-                <button type="button" disabled={busy} onClick={() => setRecovery("id")}>
-                  아이디 찾기
-                </button>
-                <button type="button" disabled={busy} onClick={() => setRecovery("password")}>
-                  비밀번호 찾기
-                </button>
-                <button onClick={onAbout}>서비스 소개</button>
-                <button onClick={onSupport}>고객센터</button>
-              </nav>
+              </div>
             </>
           )}
-          <div className="social-login-actions" aria-label="소셜 로그인">
-            <p>또는 간편 로그인</p>
-            {error && (
-              <p className="login-error" role="alert">
-                {error}
-              </p>
-            )}
-            {!error && googleError && <p role="alert">{googleError}</p>}
-            {socialProviders.map(([provider, label]) => (
-              <button
-                key={provider}
-                type="button"
-                className={`social-login-button ${provider.toLowerCase()}`}
-                disabled={busy}
-                onClick={() => handleSocialLogin(provider)}
-              >
-                {label} 로그인
-              </button>
-            ))}
-          </div>
         </section>
+        <aside className="login-story" aria-labelledby="login-story-title">
+          <div>
+            <h2 id="login-story-title">
+              흩어진 구독을
+              <br />
+              한곳에 모으세요.
+            </h2>
+            <p>다음 결제일부터 이번 달 고정비까지 확인하고, 줄일 수 있는 지출을 찾아보세요.</p>
+          </div>
+          <ul className="login-product-points">
+            <li>
+              <span aria-hidden="true">▦</span>결제 예정일
+            </li>
+            <li>
+              <span aria-hidden="true">₩</span>월별 구독 지출
+            </li>
+            <li>
+              <span aria-hidden="true">↘</span>맞춤 절약 분석
+            </li>
+          </ul>
+        </aside>
       </main>
       {recovery && (
-        <Modal
-          title={recovery === "id" ? "아이디 찾기" : "비밀번호 찾기"}
+        <AccountRecoveryDialog
+          type={recovery.type}
+          email={recovery.email}
           onClose={() => setRecovery(null)}
-        >
-          <p>
-            {recovery === "id"
-              ? "현재 서버에서 이름과 전화번호로 아이디를 조회할 수 없습니다."
-              : "현재 서버에서 이름·전화번호·이메일을 확인해 비밀번호를 재설정할 수 없습니다."}
-          </p>
-          <p>소셜 계정으로 가입했다면 가입할 때 사용한 로그인 버튼을 선택해 주세요.</p>
-          {onSupport && (
-            <div className="feature-form-actions">
-              <button
-                className="secondary"
-                type="button"
-                onClick={() => {
-                  setRecovery(null);
-                  onSupport();
-                }}
-              >
-                고객센터
-              </button>
-            </div>
-          )}
-        </Modal>
+          onResetPassword={(email) => setRecovery({ type: "password", email })}
+          onComplete={(memberName) => {
+            setUsername(memberName);
+            setPassword("");
+            setShowPassword(false);
+            setError("");
+            setSocialError("");
+            setNotice("비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.");
+            setRecovery(null);
+          }}
+        />
       )}
     </div>
   );

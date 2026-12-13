@@ -42,8 +42,14 @@ export default function PaymentHistoryPage({ initialMonth } = {}) {
     [description, setDescription] = useState(""),
     [amount, setAmount] = useState(""),
     [paidOn, setPaidOn] = useState(getTodayDate()),
+    [paymentSearch, setPaymentSearch] = useState(""),
     [error, setError] = useState("");
   const items = paymentResult?.month === month ? paymentResult.rows : null;
+  const visible = items?.filter((item) =>
+    `${item.description} ${item.category || ""}`
+      .toLowerCase()
+      .includes(paymentSearch.trim().toLowerCase()),
+  );
   const total = items ? formatWon(items.reduce((sum, x) => sum + x.amount, 0)) : "—";
   const [chartMonth, setChartMonth] = useState(month);
   const {
@@ -132,10 +138,12 @@ export default function PaymentHistoryPage({ initialMonth } = {}) {
           <span>결제 기록</span>
           <strong>{items ? `${items.length}건` : "—"}</strong>
         </article>
-        <article className="stat">
-          <span>연결된 구독 결제</span>
-          <strong>{items ? `${items.filter((x) => x.subscriptionId).length}건` : "—"}</strong>
-        </article>
+        {!readOnly && (
+          <article className="stat">
+            <span>연결된 구독 결제</span>
+            <strong>{items ? `${items.filter((x) => x.subscriptionId).length}건` : "—"}</strong>
+          </article>
+        )}
       </div>
       <section className="panel">
         <div className="panel-heading">
@@ -247,12 +255,12 @@ export default function PaymentHistoryPage({ initialMonth } = {}) {
           <div className="panel-tools">
             <button
               className="secondary small"
-              disabled={!items?.length || loading}
+              disabled={!visible?.length || loading}
               onClick={() =>
                 exportCsv(
                   `routineslim-payments-${month}.csv`,
                   ["결제 항목", "금액", "결제일"],
-                  items.map((x) => [x.description, x.amount, x.paidOn]),
+                  visible.map((x) => [x.description, x.amount, x.paidOn]),
                 )
               }
             >
@@ -272,8 +280,29 @@ export default function PaymentHistoryPage({ initialMonth } = {}) {
             />
           </div>
         </div>
-        {items?.length ? (
-          items.map((x) => (
+        {items?.length > 0 && (
+          <div className="table-toolbar">
+            <input
+              type="search"
+              aria-label="결제 내역 검색"
+              placeholder="결제 항목 또는 카테고리 검색"
+              value={paymentSearch}
+              onChange={(event) => setPaymentSearch(event.target.value)}
+            />
+            {paymentSearch && (
+              <button
+                type="button"
+                className="secondary small"
+                onClick={() => setPaymentSearch("")}
+              >
+                검색 초기화
+              </button>
+            )}
+            <span>{visible.length}건 표시</span>
+          </div>
+        )}
+        {visible?.length ? (
+          visible.map((x) => (
             <div className="item" key={x.id}>
               <div>
                 <b>{x.description}</b>
@@ -311,7 +340,11 @@ export default function PaymentHistoryPage({ initialMonth } = {}) {
             </div>
           ))
         ) : items ? (
-          <p className="muted">해당 월의 결제 내역이 없습니다.</p>
+          <p className="muted">
+            {items.length
+              ? "검색 조건에 맞는 결제 내역이 없습니다."
+              : "해당 월의 결제 내역이 없습니다."}
+          </p>
         ) : loading ? (
           <p role="status">결제 내역을 불러오는 중입니다.</p>
         ) : (

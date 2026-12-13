@@ -13,16 +13,26 @@ function subscriptionPath(id) {
   if (!isUuid(id)) throw new ApiError("올바른 구독 UUID가 아닙니다.", 0, "INVALID_ID");
   return `/api/v1/subscriptions/${id}`;
 }
+export function isServerTokens(value) {
+  return (
+    typeof value?.accessToken === "string" &&
+    Boolean(value.accessToken.trim()) &&
+    typeof value.refreshToken === "string" &&
+    Boolean(value.refreshToken.trim())
+  );
+}
 export function createServerClient({
   baseUrl = "",
   fetchImpl = (...args) => globalThis.fetch(...args),
   getMemberId = () => null,
+  getMemberAuth = () => null,
+  refreshMemberAuth = async () => null,
   onUnauthorized = () => {},
 } = {}) {
   const origin = baseUrl.replace(/\/+$/, "");
   async function request(
     path,
-    { method = "GET", body, member = true, headers: extraHeaders = {} } = {},
+    { method = "GET", body, member = true, headers: extraHeaders = {}, signal } = {},
   ) {
     if (
       !path.startsWith("/api/v1/") &&
@@ -38,32 +48,51 @@ export function createServerClient({
     )
       throw new ApiError("허용되지 않은 서버 API 주소입니다.", 0, "INVALID_PATH");
     const headers = { Accept: "application/json", ...extraHeaders };
-    if (member) {
+    const auth = member ? getMemberAuth() : null;
+    if (auth?.accessToken) {
+      headers.Authorization = `Bearer ${auth.accessToken}`;
+    } else if (member) {
       const id = getMemberId();
       if (!isUuid(id)) throw new ApiError("로그인이 필요합니다.", 401, "AUTH_REQUIRED");
       headers["X-Member-Id"] = id;
     }
     if (typeof body === "string") headers["Content-Type"] = "application/json";
     const serializedBody = serializeBody(body, headers);
-    let response, value;
-    try {
-      response = await fetchImpl(`${origin}${path}`, {
-        method,
-        headers,
-        credentials: "omit",
-        ...(member && method === "GET" ? { cache: "no-store" } : {}),
-        ...(body === undefined ? {} : { body: serializedBody }),
-      });
-      value = await readResponse(response);
-    } catch {
-      throw new ApiError("서버에 연결하지 못했습니다. 서버 주소와 실행 상태를 확인해주세요.");
+    async function send() {
+      try {
+        const response = await fetchImpl(`${origin}${path}`, {
+          method,
+          headers: { ...headers },
+          credentials: "omit",
+          ...(signal ? { signal } : {}),
+          ...((member || headers.Authorization) && method === "GET" ? { cache: "no-store" } : {}),
+          ...(body === undefined ? {} : { body: serializedBody }),
+        });
+        return { response, value: await readResponse(response) };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        throw new ApiError("서버에 연결하지 못했습니다. 서버 주소와 실행 상태를 확인해주세요.");
+      }
+    }
+    let { response, value } = await send();
+    let accessToken = auth?.accessToken;
+    if (accessToken && response.status === 401 && !signal?.aborted) {
+      const renewed = await refreshMemberAuth(auth);
+      if (renewed) {
+        accessToken = renewed;
+        headers.Authorization = `Bearer ${accessToken}`;
+        ({ response, value } = await send());
+      }
     }
     if (!response.ok) {
       if (
         member &&
-        (response.status === 401 || (response.status === 403 && !path.startsWith("/api/v1/admin/")))
+        (response.status === 401 ||
+          (!accessToken && response.status === 403 && !path.startsWith("/api/v1/admin/")))
       )
-        onUnauthorized(response.status);
+        accessToken
+          ? onUnauthorized(response.status, accessToken)
+          : onUnauthorized(response.status);
       const message = getErrorMessage(value, `서버 요청에 실패했습니다 (${response.status}).`);
       if (
         response.status === 404 &&
@@ -87,17 +116,20 @@ export function createServerClient({
       );
     return value;
   }
-  async function requestMemberId(path, body, action) {
-    const id = await request(path, { method: "POST", member: false, body });
-    if (!isUuid(id))
-      throw new ApiError(`서버 ${action} 응답이 회원 UUID 형식이 아닙니다.`, 0, "INVALID_RESPONSE");
-    return id;
+  async function requestIdentity(path, body, action) {
+    const result = await request(path, { method: "POST", member: false, body });
+    if (isServerTokens(result) || isUuid(result)) return result;
+    throw new ApiError(
+      `서버 ${action} 응답이 회원 UUID 또는 토큰 형식이 아닙니다.`,
+      0,
+      "INVALID_RESPONSE",
+    );
   }
   return {
     request,
-    login: (credentials) => requestMemberId("/auth/login", credentials, "로그인"),
-    signup: (body) => requestMemberId("/auth/signup", body, "회원가입"),
-    socialLogin: (body) => requestMemberId("/auth/social/login", body, "소셜 로그인"),
+    login: (credentials) => requestIdentity("/auth/login", credentials, "로그인"),
+    signup: (body) => requestIdentity("/auth/signup", body, "회원가입"),
+    socialLogin: (body) => requestIdentity("/auth/social/login", body, "소셜 로그인"),
     listSubscriptions: (status) =>
       request(`/api/v1/subscriptions${status ? `?status=${encodeURIComponent(status)}` : ""}`),
     getSubscription: (id) => request(subscriptionPath(id)),

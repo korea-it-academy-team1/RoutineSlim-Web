@@ -11,29 +11,48 @@ import { exportCsv } from "../../../shared/lib/csvExport";
 import ServiceBadge from "../components/ServiceBadge";
 import SubscriptionEditor from "../components/SubscriptionEditor";
 import { monthlyAmount } from "../../../shared/lib/monthlyAmount";
-export default function SubscriptionsPage({ onDetails }) {
+const sortBy = {
+  name: (a, b) => a.name.localeCompare(b.name, "ko"),
+  amount: (a, b) => monthlyAmount(b) - monthlyAmount(a),
+  next: (a, b) => (a.nextBillingDate || "9999").localeCompare(b.nextBillingDate || "9999"),
+};
+
+export default function SubscriptionsPage({ onDetails, openNew = false }) {
   const serverMode = getApiConfig().mode === "server-dev";
   const [changingStatus, setChangingStatus] = useState(null);
   const [items, setItems] = useState([]),
     [search, setSearch] = useState(""),
     [category, setCategory] = useState("전체"),
     [status, setStatus] = useState("전체"),
+    [sort, setSort] = useState("default"),
+    [loading, setLoading] = useState(true),
+    [loadError, setLoadError] = useState(""),
+    [attempt, setAttempt] = useState(0),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const { openEditor, editorProps } = useSubscriptionEditor(setItems);
   useEffect(() => {
+    if (openNew) openEditor();
+  }, [openEditor, openNew]);
+  useEffect(() => {
     let version = 0;
-    let loading = false;
+    let refreshing = false;
     async function load(showError = false) {
       const request = ++version;
-      loading = true;
+      refreshing = true;
       try {
         const rows = await subscriptionsApi.getSubscriptions();
-        if (request === version) setItems(rows);
+        if (request === version) {
+          setItems(rows);
+          setLoadError("");
+        }
       } catch (error) {
-        if (request === version && showError) setError(error.message);
+        if (request === version && showError) setLoadError(error.message);
       } finally {
-        if (request === version) loading = false;
+        if (request === version) {
+          refreshing = false;
+          setLoading(false);
+        }
       }
     }
     const refresh = () => void load();
@@ -41,7 +60,7 @@ export default function SubscriptionsPage({ onDetails }) {
     window.addEventListener("focus", refresh);
     window.addEventListener("routineslim:subscriptions", refresh);
     const timer = window.setInterval(() => {
-      if (!document.hidden && !loading) refresh();
+      if (!document.hidden && !refreshing) refresh();
     }, 5000);
     return () => {
       version++;
@@ -49,7 +68,7 @@ export default function SubscriptionsPage({ onDetails }) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("routineslim:subscriptions", refresh);
     };
-  }, []);
+  }, [attempt]);
   async function remove(id) {
     if (busy || !confirm("이 구독을 삭제할까요? 이 구독의 결제 내역도 통계에서 빠집니다.")) return;
     setBusy(true);
@@ -68,8 +87,15 @@ export default function SubscriptionsPage({ onDetails }) {
     (x) =>
       (category === "전체" || x.category === category) &&
       (status === "전체" || x.status === status) &&
-      x.name.toLowerCase().includes(search.toLowerCase()),
+      x.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
+  if (sortBy[sort]) visible.sort(sortBy[sort]);
+  const filtered = Boolean(search.trim()) || category !== "전체" || status !== "전체";
+  function resetFilters() {
+    setSearch("");
+    setCategory("전체");
+    setStatus("전체");
+  }
   return (
     <section>
       <div className="heading dashboard-heading">
@@ -86,6 +112,22 @@ export default function SubscriptionsPage({ onDetails }) {
           {error}
         </p>
       )}
+      {loadError && (
+        <div className="workspace-feedback" role="alert">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            className="secondary small"
+            onClick={() => {
+              setLoadError("");
+              setLoading(true);
+              setAttempt((previous) => previous + 1);
+            }}
+          >
+            다시 불러오기
+          </button>
+        </div>
+      )}
       <section className="panel">
         <div className="panel-heading">
           <h2>
@@ -93,12 +135,12 @@ export default function SubscriptionsPage({ onDetails }) {
           </h2>
           <button
             className="secondary small"
-            disabled={!items.length}
+            disabled={!visible.length}
             onClick={() =>
               exportCsv(
                 "routineslim-subscriptions.csv",
                 ["서비스", "카테고리", "금액", "주기", "결제일", "상태"],
-                items.map((x) => [
+                visible.map((x) => [
                   x.name,
                   x.category,
                   x.amount,
@@ -137,16 +179,31 @@ export default function SubscriptionsPage({ onDetails }) {
           >
             <option value="전체">모든 상태</option>
             <option value="active">이용 중</option>
-            {serverMode ? (
+            <option value="review">절약 검토</option>
+            {serverMode && (
               <>
                 <option value="trial">무료체험</option>
                 <option value="paused">일시정지</option>
                 <option value="canceled">해지</option>
               </>
-            ) : (
-              <option value="review">절약 검토</option>
             )}
           </select>
+          <select
+            aria-label="구독 정렬"
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+          >
+            <option value="default">기본 순</option>
+            <option value="name">이름순</option>
+            <option value="amount">월 환산액 높은 순</option>
+            {serverMode && <option value="next">다음 결제일 빠른 순</option>}
+          </select>
+          {filtered && (
+            <button type="button" className="secondary small" onClick={resetFilters}>
+              필터 초기화
+            </button>
+          )}
+          <span>{visible.length}개 표시</span>
         </div>
         <div className="data-table-wrap">
           <table className="data-table">
@@ -228,7 +285,8 @@ export default function SubscriptionsPage({ onDetails }) {
             </tbody>
           </table>
         </div>
-        {!visible.length && (
+        {loading && <p role="status">구독 목록을 불러오는 중입니다.</p>}
+        {!loading && !loadError && !visible.length && (
           <div className="designed-empty">
             <p>
               {items.length ? "검색 조건에 맞는 고정비가 없습니다." : "등록된 구독이 없습니다."}

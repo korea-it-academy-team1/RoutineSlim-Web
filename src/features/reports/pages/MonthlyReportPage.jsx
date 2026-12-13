@@ -53,6 +53,11 @@ export default function MonthlyReportPage({ navigate }) {
         >
           CSV 내보내기
         </button>
+        {navigate && (
+          <button type="button" className="secondary" onClick={() => navigate("payments", month)}>
+            이달 결제 내역
+          </button>
+        )}
       </Heading>
       <Status resource={resource} />
       {estimatePath && (
@@ -135,8 +140,7 @@ export default function MonthlyReportPage({ navigate }) {
               </div>
             </section>
             <section className="panel">
-              <h2>다음 달도 가볍게</h2>
-              <p className="muted">달성 가능한 절약 목표를 정해보세요.</p>
+              <h2>절약 목표</h2>
               <button className="secondary" onClick={() => navigate("goals")}>
                 절약 목표 세우기 →
               </button>

@@ -18,6 +18,6 @@ export async function readResponse(response) {
 
 export function getErrorMessage(value, fallback) {
   const detail =
-    value && typeof value === "object" ? value.message || value.detail || value.error : null;
+    value && typeof value === "object" ? value.detail || value.message || value.error : null;
   return typeof detail === "string" ? detail : fallback;
 }

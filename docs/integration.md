@@ -29,7 +29,9 @@ Vite 프록시는 `/api`, `/auth`, `/users`, `/payment`, `/usage`, `/cleanup`, `
 | 기능                        | 최신 서버 API                                                         |
 | --------------------------- | --------------------------------------------------------------------- |
 | 회원가입·로그인             | POST /auth/signup, /auth/login                                        |
-| 로그인 복원                 | GET /users/me                                                         |
+| 로그인 복원·갱신           | GET /users/me, POST /auth/refresh                                     |
+| 아이디 찾기                 | POST /auth/find-id                                                    |
+| 비밀번호 재설정             | POST /auth/password/send-code, /auth/password/verify-code, /auth/password/reset |
 | 프로필·탈퇴                 | /users/getMyInfo, /users/updateMyInfo, /users/withdrawUser            |
 | 월 예산·알림 일수           | PUT /users/monthly-budget, /users/notification-settings               |
 | 구독 CRUD·상태·OCR          | /api/v1/subscriptions 및 하위 경로                                    |
@@ -40,11 +42,15 @@ Vite 프록시는 `/api`, `/auth`, `/users`, `/payment`, `/usage`, `/cleanup`, `
 | 구독 정리 계획              | GET·POST /cleanup, DELETE /cleanup/{subscriptionId}                   |
 | 소셜 로그인                 | POST /auth/social/login                                               |
 | 웹 푸시 기기 등록·수신 해제 | POST /device/token                                                    |
-| 공개 공지사항·FAQ           | GET /api/v1/support/notices, /api/v1/support/faqs                     |
+| 공지사항·FAQ                | GET /api/v1/support/notices, /api/v1/support/notices/{id}, /api/v1/support/faqs |
 | 관리자 권한·콘텐츠 관리     | GET /api/v1/community/moderation, /api/v1/admin/content/{notice\|faq} |
 | AI 문의·대화 기록           | POST /inquiry/chat, GET /inquiry/history?page=0                       |
 
-회원 API에는 로그인 UUID를 `X-Member-Id`로 보냅니다. 비밀번호는 브라우저 저장소에 저장하지 않습니다.
+첨부 서버의 회원 API는 로그인으로 받은 JWT를 `Authorization: Bearer` 헤더로 받습니다. 액세스 토큰이 만료되면 재발급을 한 번 요청하고 실패 유형에 따라 다시 로그인할 수 있게 안내합니다. 구버전 서버가 회원 UUID를 반환하면 기존 `X-Member-Id` 흐름을 사용합니다.
+
+로그인 화면의 **아이디 찾기**는 가입할 때 등록한 이름과 이메일을 확인합니다. 화면에는 가린 아이디를 표시하고 전체 아이디는 서버가 이메일로 발송합니다. **비밀번호 찾기**는 아이디와 이메일로 인증번호를 요청하고, 인증이 완료되면 새 비밀번호를 설정합니다. 두 기능은 첨부 서버의 메일 발송 설정을 사용하고, 비밀번호 재설정은 서버의 `PASSWORD_RESET_SECRET` 설정도 필요합니다. 비밀번호와 재설정 토큰은 브라우저 저장소에 저장하지 않습니다.
+
+웹의 고객센터는 앱과 같은 인증 방식으로 서버에 공개된 공지사항과 FAQ를 조회합니다. 첨부 서버에서는 로그인 후 조회할 수 있습니다. 로그인 상태에서 마이페이지의 이메일 재설정으로도 같은 비밀번호 복구 흐름을 열 수 있습니다.
 존재하지 않는 `/api/web/*` 경로는 요청하지 않습니다.
 
 ## 소셜 로그인과 웹 푸시
@@ -88,7 +94,7 @@ Vite 프록시는 `/api`, `/auth`, `/users`, `/payment`, `/usage`, `/cleanup`, `
 
 앱의 기기 생체인증은 앱의 보안 저장소를 사용합니다. 웹과 앱의 로그인 세션 및 기기 설정은 별도로 유지됩니다.
 
-게시글 좋아요·신고·첨부·태그·임시저장과 댓글 수정은 첨부 서버 모드의 화면에서 숨깁니다. 외부 요금 카탈로그, 이메일 인증, 비밀번호 변경, 변경 이력, 구독 백업 일괄 복원에는 대응 API가 없습니다.
+게시글 좋아요·신고·첨부·태그·임시저장과 댓글 수정은 첨부 서버 모드에서 서버 기능으로 제공되지 않습니다. 외부 요금 카탈로그, 이메일 인증, 현재 비밀번호를 이용한 직접 변경, 구독 변경 이력, 구독 백업 일괄 복원에는 대응 API가 없습니다.
 관리자 화면에서는 공지사항·FAQ를 관리할 수 있습니다. 회원 정지·신고 처리·수동 문의 답변·요금제 관리에는 대응 API가 없습니다.
 해당 기능은 가짜 데이터나 성공 응답을 만들지 않고 미지원 안내를 표시합니다.
 실제 결제 추가·수정·삭제는 API가 없어 숨깁니다. 프로필 생년월일·주소·사진 입력은 비활성화합니다.

@@ -1,9 +1,10 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import LoginPage from "../../features/auth/pages/LoginPage";
 import { apiRequest } from "../../shared/api/apiClient";
 vi.mock("../../shared/api/apiClient", () => ({ apiRequest: vi.fn() }));
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   cleanup();
   apiRequest.mockReset();
@@ -19,6 +20,8 @@ function openSignup() {
     ["비밀번호", "password123"],
     ["비밀번호 확인", "password123"],
     ["이름", " 홍길동 "],
+    ["이메일", "test@example.com"],
+    ["전화번호", "010-1234-5678"],
   ]) {
     fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
   }
@@ -26,9 +29,6 @@ function openSignup() {
 it("submits server fields and returns to login without signing in automatically", async () => {
   apiRequest.mockResolvedValue("01900000-0000-7000-8000-000000000001");
   openSignup();
-  fireEvent.change(screen.getByLabelText("이메일 (선택)"), {
-    target: { value: "test@example.com" },
-  });
   fireEvent.click(screen.getByRole("button", { name: "회원가입 완료" }));
   await waitFor(() => expect(screen.getByRole("status").textContent).toContain("회원가입이 완료"));
   expect(apiRequest).toHaveBeenCalledTimes(1);
@@ -39,7 +39,7 @@ it("submits server fields and returns to login without signing in automatically"
       memberPassword: "password123",
       name: "홍길동",
       email: "test@example.com",
-      phone: null,
+      phone: "010-1234-5678",
     },
   });
   expect(screen.getByLabelText("아이디").value).toBe("member");
@@ -188,14 +188,111 @@ it("highlights a server-reported duplicate and clears it when the ID changes", a
   expect(apiRequest).toHaveBeenCalledTimes(2);
 });
 
-it.each([
-  ["아이디 찾기", "현재 서버에서 이름과 전화번호로 아이디를 조회할 수 없습니다."],
-  ["비밀번호 찾기", "현재 서버에서 이름·전화번호·이메일을 확인해 비밀번호를 재설정할 수 없습니다."],
-])("shows the %s dialog without requesting account data", (title, message) => {
+function openRecovery(button, title = button) {
   render(<LoginPage onLogin={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: title, exact: true }));
-  expect(screen.getByRole("dialog", { name: title }).textContent).toContain(message);
+  fireEvent.click(screen.getByRole("button", { name: button, exact: true }));
+  return within(screen.getByRole("dialog", { name: title }));
+}
+
+function fill(dialog, entries) {
+  for (const [label, value] of Object.entries(entries))
+    fireEvent.change(dialog.getByLabelText(label, { exact: true }), { target: { value } });
+}
+
+it("looks up the masked ID by name and email and can transfer the email to reset", async () => {
+  const dialog = openRecovery("아이디 찾기");
+  apiRequest.mockResolvedValueOnce("routine-user");
   expect(apiRequest).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fill(dialog, { 이름: " 예시 회원 ", 이메일: "invalid" });
+  fireEvent.click(dialog.getByRole("button", { name: "아이디 찾기" }));
+  expect(dialog.getByRole("alert").textContent).toContain("이메일 형식");
+  expect(apiRequest).not.toHaveBeenCalled();
+  fill(dialog, { 이메일: "member@example.test" });
+  fireEvent.click(dialog.getByRole("button", { name: "아이디 찾기" }));
+  expect(await dialog.findByText("rou*********")).toBeTruthy();
+  expect(dialog.queryByText("routine-user")).toBeNull();
+  expect(apiRequest).toHaveBeenCalledWith("/api/auth/recovery/find-id", {
+    method: "POST",
+    body: { name: "예시 회원", email: "member@example.test" },
+    signal: expect.any(AbortSignal),
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "비밀번호 재설정" }));
+  const reset = within(screen.getByRole("dialog", { name: "비밀번호 재설정" }));
+  expect(reset.getByLabelText("이메일").value).toBe("member@example.test");
+  expect(reset.getByLabelText("아이디").value).toBe("");
+});
+
+it("keeps the find form available for a blank server result", async () => {
+  const dialog = openRecovery("아이디 찾기");
+  apiRequest.mockResolvedValueOnce("");
+  fill(dialog, { 이름: "예시 회원", 이메일: "member@example.test" });
+  fireEvent.click(dialog.getByRole("button", { name: "아이디 찾기" }));
+  expect((await dialog.findByRole("alert")).textContent).toContain("가입된 아이디가 없어요");
+  fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("verifies the email code, resets the password and returns to login", async () => {
+  const dialog = openRecovery("비밀번호 찾기", "비밀번호 재설정");
+  const account = { memberName: "tester", email: "member@example.test" };
+  apiRequest
+    .mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new Error("인증번호가 일치하지 않습니다."))
+    .mockResolvedValueOnce("temporary-reset-token")
+    .mockResolvedValueOnce(null);
+  fill(dialog, { 아이디: ` ${account.memberName} `, 이메일: account.email });
+  fireEvent.click(dialog.getByRole("button", { name: "인증번호 받기" }));
+  await dialog.findByLabelText("인증번호");
+  expect(dialog.getByRole("button", { name: /인증번호 다시 보내기/ }).disabled).toBe(true);
+  fill(dialog, { 인증번호: "12345" });
+  fireEvent.click(dialog.getByRole("button", { name: "인증번호 확인" }));
+  expect(dialog.getByRole("alert").textContent).toContain("6자리");
+  expect(apiRequest).toHaveBeenCalledTimes(1);
+  fill(dialog, { 인증번호: "123456" });
+  fireEvent.click(dialog.getByRole("button", { name: "인증번호 확인" }));
+  expect((await dialog.findByRole("alert")).textContent).toBe("인증번호가 일치하지 않습니다.");
+  fill(dialog, { 인증번호: "001234" });
+  fireEvent.click(dialog.getByRole("button", { name: "인증번호 확인" }));
+  await dialog.findByLabelText("새 비밀번호", { exact: true });
+  fill(dialog, { "새 비밀번호": "new-valid-password", "새 비밀번호 확인": "different" });
+  fireEvent.click(dialog.getByRole("button", { name: "비밀번호 변경" }));
+  expect(dialog.getByRole("alert").textContent).toContain("일치하지");
+  fill(dialog, { "새 비밀번호 확인": "new-valid-password" });
+  fireEvent.click(dialog.getByRole("button", { name: "비밀번호 변경" }));
+  expect((await screen.findByRole("status")).textContent).toContain("새 비밀번호로 로그인");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByLabelText("아이디").value).toBe(account.memberName);
+  expect(screen.getByLabelText("비밀번호").value).toBe("");
+  expect(apiRequest.mock.calls.map(([path, { body }]) => [path, body])).toEqual([
+    ["/api/auth/recovery/send-code", account],
+    ["/api/auth/recovery/verify-code", { ...account, code: "123456" }],
+    ["/api/auth/recovery/verify-code", { ...account, code: "001234" }],
+    [
+      "/api/auth/recovery/reset",
+      { resetToken: "temporary-reset-token", newPassword: "new-valid-password" },
+    ],
+  ]);
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(
+    "temporary-reset-token",
+  );
+});
+
+it("allows resend after the server cooldown and restarts the flow when the code expires", async () => {
+  vi.useFakeTimers();
+  const dialog = openRecovery("비밀번호 찾기", "비밀번호 재설정");
+  apiRequest.mockResolvedValue(null);
+  fill(dialog, { 아이디: "tester", 이메일: "member@example.test" });
+  await act(async () => fireEvent.click(dialog.getByRole("button", { name: "인증번호 받기" })));
+  const resend = dialog.getByRole("button", { name: /인증번호 다시 보내기/ });
+  expect(resend.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(resend.disabled).toBe(false);
+  await act(async () => fireEvent.click(resend));
+  expect(dialog.getByText("재발송 2회 남음")).toBeTruthy();
+  expect(resend.disabled).toBe(true);
+  expect(apiRequest).toHaveBeenCalledTimes(2);
+  act(() => vi.advanceTimersByTime(300_000));
+  expect(dialog.getByRole("alert").textContent).toContain("유효 시간");
+  expect(dialog.getByLabelText("아이디").value).toBe("tester");
+  expect(dialog.queryByLabelText("인증번호")).toBeNull();
 });

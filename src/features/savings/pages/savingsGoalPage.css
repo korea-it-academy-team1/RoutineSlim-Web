@@ -225,3 +225,49 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.savings-goal-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-bottom: 14px;
+  color: #f1e9ff;
+  font-size: 12px;
+}
+
+.savings-goal-sources > small {
+  flex: 1 0 100%;
+  color: #e9dcff;
+}
+
+.savings-checklist-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.savings-task-editor {
+  display: grid;
+  gap: 8px;
+  margin-block: 14px;
+}
+
+.savings-task-editor > button {
+  justify-self: start;
+}
+
+.savings-task-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+}
+
+.savings-task-input input {
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--goal-border);
+  border-radius: 8px;
+}

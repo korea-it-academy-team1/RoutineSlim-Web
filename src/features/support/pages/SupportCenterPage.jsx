@@ -1,6 +1,4 @@
 import * as supportApi from "../api/supportApi";
-import sampleFaqs from "../api/sampleFaqs.json";
-import sampleNotices from "../api/sampleNotices.json";
 import { getApiConfig } from "../../../shared/api/apiConfig";
 import { useApiResource } from "../../../shared/hooks/useApiResource";
 import React, { useState } from "react";
@@ -16,29 +14,29 @@ import {
   FormActions,
 } from "../../../shared/components/PagePrimitives";
 import { dateText } from "../../../shared/lib/format";
-const sampleContent = { faqs: sampleFaqs, notices: sampleNotices };
 
-export default function SupportCenterPage({ user, navigate }) {
+export default function SupportCenterPage({ user, navigate, initialChat = false }) {
   const server = getApiConfig().mode === "server-dev";
-  const [tab, setTab] = useState("faqs"),
+  const [tab, setTab] = useState(initialChat ? (server ? "chat" : "inquiries") : "faqs"),
     [search, setSearch] = useState(""),
     [form, setForm] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
-  const resource = useApiResource(tab === "chat" ? null : supportApi.getSupportPath(tab, user));
-  const showingSamples =
-    server &&
-    Boolean(sampleContent[tab]) &&
-    !resource.loading &&
-    !resource.error &&
-    Array.isArray(resource.data) &&
-    resource.data.length === 0;
-  const content = showingSamples ? sampleContent[tab] : resource.data || [];
+  const guest = server && !user;
+  const resource = useApiResource(
+    tab === "chat" || guest ? null : supportApi.getSupportPath(tab, user),
+  );
+  const notice = useApiResource(
+    server && tab === "notices" && selectedId && !guest
+      ? supportApi.getNoticePath(selectedId)
+      : null,
+  );
+  const content = Array.isArray(resource.data) ? resource.data : [];
   const rows = content.filter((x) =>
     (x.title + " " + (x.content || "") + " " + (x.answer || ""))
       .toLowerCase()
-      .includes(search.toLowerCase()),
+      .includes(search.trim().toLowerCase()),
   );
-  const selected = content.find((item) => item.id === selectedId);
+  const selected = server ? notice.data : content.find((item) => item.id === selectedId);
   function selectTab(nextTab) {
     setSelectedId(null);
     setSearch("");
@@ -62,11 +60,7 @@ export default function SupportCenterPage({ user, navigate }) {
   }
   function open() {
     if (!user) {
-      navigate("login");
-      return;
-    }
-    if (server) {
-      selectTab("chat");
+      navigate("login", "support");
       return;
     }
     resource.setError("");
@@ -75,11 +69,13 @@ export default function SupportCenterPage({ user, navigate }) {
   return (
     <section className="feature-page">
       <Heading title="고객센터" description="궁금한 점을 확인하고 도움이 필요하면 문의해주세요.">
-        <button className="primary" onClick={open}>
-          {user ? "문의하기" : "로그인 후 문의하기"}
-        </button>
+        {(!server || !user) && (
+          <button className="primary" onClick={open}>
+            {user ? "문의하기" : "로그인 후 문의하기"}
+          </button>
+        )}
       </Heading>
-      {tab !== "chat" && <Status resource={resource} />}
+      {!guest && !selectedId && tab !== "chat" && <Status resource={resource} />}
       <section className="panel">
         <Tabs
           values={[
@@ -96,21 +92,25 @@ export default function SupportCenterPage({ user, navigate }) {
           ) : (
             <Empty>AI 문의는 로그인 후 이용할 수 있습니다.</Empty>
           )
-        ) : selected ? (
+        ) : guest ? (
+          <Empty>로그인하면 앱과 동일한 공지사항과 FAQ를 확인할 수 있습니다.</Empty>
+        ) : selectedId ? (
           <article className="feature-detail-content">
-            <button type="button" onClick={() => setSelectedId(null)}>
+            <button type="button" className="secondary small" onClick={() => setSelectedId(null)}>
               목록으로
             </button>
-            <h2>{selected.title}</h2>
-            <span className="feature-pill">{selected.category}</span>
-            <small>{showingSamples ? "예시" : dateText(selected.createdAt)}</small>
-            <p>{selected.content}</p>
+            {server && <Status resource={notice} />}
+            {selected && (
+              <>
+                <h2>{selected.title}</h2>
+                <span className="feature-pill">{selected.category}</span>
+                <small>{dateText(selected.createdAt)}</small>
+                <p>{selected.content}</p>
+              </>
+            )}
           </article>
         ) : (
           <>
-            {showingSamples && (
-              <p>{tab === "faqs" ? "예시 FAQ를 표시합니다." : "예시 공지사항을 표시합니다."}</p>
-            )}
             <div className="feature-search">
               <input
                 aria-label="고객센터 검색"
@@ -123,7 +123,7 @@ export default function SupportCenterPage({ user, navigate }) {
               <Empty>내 문의 내역은 로그인 후 확인할 수 있습니다.</Empty>
             ) : rows.length ? (
               rows.map((x) =>
-                tab !== "inquiries" ? (
+                tab === "notices" ? (
                   <button
                     type="button"
                     className="support-list-item"
@@ -132,7 +132,7 @@ export default function SupportCenterPage({ user, navigate }) {
                   >
                     <span className="feature-pill">{x.category}</span>
                     <strong>{x.title}</strong>
-                    <small>{showingSamples ? "예시" : dateText(x.createdAt)}</small>
+                    <small>{dateText(x.createdAt)}</small>
                   </button>
                 ) : (
                   <details className="feature-details" key={x.id}>
@@ -145,7 +145,7 @@ export default function SupportCenterPage({ user, navigate }) {
                           : x.category}
                       </span>
                       <strong>{x.title}</strong>
-                      <small>{showingSamples ? "예시" : dateText(x.createdAt)}</small>
+                      {tab === "inquiries" && <small>{dateText(x.createdAt)}</small>}
                     </summary>
                     <div className="feature-detail-content">
                       <p>{x.content}</p>

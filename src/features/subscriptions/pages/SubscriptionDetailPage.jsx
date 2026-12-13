@@ -1,4 +1,5 @@
 import { billingCycleLabel } from "../utils/billingCycle";
+import { SUBSCRIPTION_STATUS_LABELS } from "../utils/subscriptionStatus";
 import CategoryBadge from "../../../shared/components/CategoryBadge";
 import * as subscriptionsApi from "../api/subscriptionsApi";
 import { useApiResource } from "../../../shared/hooks/useApiResource";
@@ -75,29 +76,30 @@ export default function SubscriptionDetailPage({ id, navigate }) {
               <button className="secondary" onClick={() => navigate("payments")}>
                 실제 결제 기록 →
               </button>
-              <h2 style={{ marginTop: 24 }}>요금·정보 변경 기록</h2>
-              {resourceData.changes.length ? (
-                resourceData.changes.map((x) => (
-                  <div className="feature-timeline" key={x.id}>
-                    <b>
-                      {x.action === "REGISTER"
-                        ? "구독 등록"
-                        : x.action === "DELETE"
-                          ? "구독 삭제"
-                          : "정보 변경"}
-                    </b>
-                    <p>
-                      {dateText(x.createdAt)} · {x.before ? formatWon(x.before.amount) + " → " : ""}
-                      {formatWon(x.after?.amount)}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <Empty>
-                  {resourceData.changesSupported === false
-                    ? "현재 서버는 변경 이력 조회를 지원하지 않습니다."
-                    : "이 버전 이후의 변경 내역부터 기록합니다."}
-                </Empty>
+              {resourceData.changesSupported !== false && (
+                <div className="workspace-history">
+                  <h2>요금·정보 변경 기록</h2>
+                  {resourceData.changes?.length ? (
+                    resourceData.changes.map((x) => (
+                      <div className="feature-timeline" key={x.id}>
+                        <b>
+                          {x.action === "REGISTER"
+                            ? "구독 등록"
+                            : x.action === "DELETE"
+                              ? "구독 삭제"
+                              : "정보 변경"}
+                        </b>
+                        <p>
+                          {dateText(x.createdAt)} ·{" "}
+                          {x.before ? formatWon(x.before.amount) + " → " : ""}
+                          {formatWon(x.after?.amount)}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <Empty>이 버전 이후의 변경 내역부터 기록합니다.</Empty>
+                  )}
+                </div>
               )}
             </section>
             <aside>
@@ -107,9 +109,12 @@ export default function SubscriptionDetailPage({ id, navigate }) {
                   <CategoryBadge category={s.category} />
                 </p>
                 <p className="muted">
-                  관리 상태: {s.status === "active" ? "사용 중" : "절약 검토"}
+                  관리 상태: {SUBSCRIPTION_STATUS_LABELS[s.status] || s.status}
                 </p>
-                <p className="muted">결제일: {s.day}일</p>
+                <p className="muted">결제 주기: {billingCycleLabel(s.cycle, s.cycleInterval)}</p>
+                {s.nextBillingDate && (
+                  <p className="muted">다음 결제일: {dateText(s.nextBillingDate)}</p>
+                )}
                 <p className="muted">기준일: {s.billingAnchorDate || "미설정"}</p>
               </section>
               <section className="panel">

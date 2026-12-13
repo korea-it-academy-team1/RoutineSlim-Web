@@ -11,3 +11,7 @@ export function getMonthlyReport(month) {
 export function getMonthlyReportPath(month) {
   return "/api/v1/reports/monthly?month=" + month;
 }
+
+export function getCancellationReportPath(month) {
+  return "/api/v1/reports/savings?month=" + month;
+}

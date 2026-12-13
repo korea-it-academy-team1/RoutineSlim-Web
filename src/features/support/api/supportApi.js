@@ -15,6 +15,10 @@ export function getSupportPath(tab, user) {
   return tab === "inquiries" && !user ? null : "/api/v1/support/" + tab;
 }
 
+export function getNoticePath(id) {
+  return `/api/v1/support/notices/${encodeURIComponent(id)}`;
+}
+
 export function getChatHistoryPath(page) {
   return `/inquiry/history?page=${page}`;
 }

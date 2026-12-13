@@ -1,32 +1,39 @@
 import { profilePath } from "../../features/account/api/accountApi";
 import { useApiResource } from "../../shared/hooks/useApiResource";
 import React, { useEffect, useState } from "react";
-import { navigation } from "../navigation";
+import { workspaceGroups } from "../navigation";
 import NavigationIcon from "./NavigationIcon";
 import { getApiConfig } from "../../shared/api/apiConfig";
 import CommunitySidebar from "../../features/community/components/CommunitySidebar";
 import SpendingSummaryPanel from "./SpendingSummaryPanel";
 import BrandLogo from "../../shared/components/BrandLogo";
+import { Modal } from "../../shared/components/PagePrimitives";
+import WorkspaceSearch from "./WorkspaceSearch";
 
-const menuGroups = [
-  ["구독", ["dashboard", "subscriptions", "calendar", "trials", "receipt-scan"]],
-  [
-    "지출과 절약",
-    [
-      "payments",
-      "insights",
-      "monthly",
-      "budget",
-      "savings",
-      "cancellation-report",
-      "comparison",
-      "goals",
-    ],
-  ],
-  ["커뮤니티", ["community", "activity"]],
-  ["계정과 도움말", ["profile", "reminder-settings", "support", "about", "admin"]],
-];
-const menuItems = new Map(navigation.map((item) => [item.key, item]));
+function WorkspaceMenu({ groups, currentKey, onNavigate }) {
+  return (
+    <nav className="workspace-menu" aria-label="메인 메뉴">
+      {groups.map(({ label, items }) => (
+        <div className="menu-group" key={label} role="group" aria-label={label}>
+          <div className="side-section-label" aria-hidden="true">
+            {label}
+          </div>
+          {items.map(({ key, label, icon }) => (
+            <button
+              type="button"
+              key={key}
+              aria-current={currentKey === key ? "page" : undefined}
+              onClick={() => onNavigate(key)}
+            >
+              <NavigationIcon name={icon} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
 
 export default function AppLayout({
   page,
@@ -37,6 +44,7 @@ export default function AppLayout({
   unread = 0,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [dashboardRail, setDashboardRail] = useState(null);
   const { data: profile, reload: reloadProfile } = useApiResource(profilePath);
   const name = typeof profile?.displayName === "string" ? profile.displayName.trim() : "";
@@ -45,24 +53,57 @@ export default function AppLayout({
     window.addEventListener("routineslim:profile", refresh);
     return () => window.removeEventListener("routineslim:profile", refresh);
   }, [reloadProfile]);
+  useEffect(() => {
+    function openSearch(event) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      setSearchOpen(true);
+    }
+    window.addEventListener("keydown", openSearch);
+    return () => window.removeEventListener("keydown", openSearch);
+  }, []);
+  const groups = workspaceGroups.map(({ label, items }) => ({
+    label,
+    items: admin ? items : items.filter((item) => item.key !== "admin"),
+  }));
+  const menuGroups = groups.map(({ label, items }) => ({
+    label,
+    items: items.filter((item) => item.key !== "notifications"),
+  }));
+  const currentKey = page === "subscription-detail" ? "subscriptions" : page;
+  const group = groups.find(({ items }) => items.some(({ key }) => key === currentKey));
   const current =
-    menuItems.get(page)?.label ?? (page === "subscription-detail" ? "구독 상세" : "대시보드");
+    page === "subscription-detail"
+      ? "구독 상세"
+      : (group?.items.find(({ key }) => key === page)?.label ?? "관리자 대시보드");
   const rail =
-    page === "dashboard" || page === "insights" ? (
-      <SpendingSummaryPanel page={page} navigate={navigate}>
-        {page === "dashboard" && <div ref={setDashboardRail} />}
+    page === "dashboard" ? (
+      <SpendingSummaryPanel navigate={navigate}>
+        <div className="dashboard-savings-dock" ref={setDashboardRail} />
       </SpendingSummaryPanel>
     ) : page === "community" && getApiConfig().mode === "original" ? (
       <CommunitySidebar />
     ) : null;
 
-  function navigate(key) {
+  function navigate(...destination) {
     setMenuOpen(false);
-    setPage(key);
+    setSearchOpen(false);
+    setPage(...destination);
   }
 
   return (
-    <div className="layout">
+    <div className="layout workspace-layout">
+      <a
+        className="workspace-skip"
+        href="#workspace-content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("workspace-content")?.focus();
+        }}
+      >
+        본문 바로가기
+      </a>
       <aside className="sidebar">
         <div className="sidebar-header">
           <button
@@ -72,56 +113,44 @@ export default function AppLayout({
           >
             <BrandLogo />
           </button>
-          <button
-            type="button"
-            className="sidebar-toggle secondary small"
-            aria-controls="workspace-menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(!menuOpen)}
-          >
-            {menuOpen ? "메뉴 닫기" : "메뉴"}
-          </button>
         </div>
-        <nav
-          id="workspace-menu"
-          className={menuOpen ? "workspace-menu is-open" : "workspace-menu"}
-          aria-label="메인 메뉴"
-        >
-          {menuGroups.map(([label, keys]) => (
-            <div className="menu-group" key={label} role="group" aria-label={label}>
-              <div className="side-section-label" aria-hidden="true">
-                {label}
-              </div>
-              {keys
-                .filter((key) => key !== "admin" || admin)
-                .map((key) => {
-                  const item = menuItems.get(key);
-                  return (
-                    <button
-                      type="button"
-                      key={key}
-                      className={page === key ? "active" : ""}
-                      aria-current={page === key ? "page" : undefined}
-                      onClick={() => navigate(key)}
-                    >
-                      <NavigationIcon name={item.icon} />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-            </div>
-          ))}
-        </nav>
+        <WorkspaceMenu groups={menuGroups} currentKey={currentKey} onNavigate={navigate} />
       </aside>
       <main className="content">
         <header className="topbar">
-          <span className="current-page">{current}</span>
+          <div className="workspace-location">
+            <button
+              type="button"
+              className="workspace-mobile-menu"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              메뉴
+            </button>
+            <div className="workspace-location-text">
+              {group && <span className="workspace-group-name">{group.label}</span>}
+              <span className="current-page">{current}</span>
+            </div>
+          </div>
           <div className="top-actions">
+            <button
+              type="button"
+              aria-label="화면 찾기"
+              aria-haspopup="dialog"
+              className="workspace-search-trigger"
+              onClick={() => setSearchOpen(true)}
+            >
+              <NavigationIcon name="search" />
+              <span>화면 찾기</span>
+              <kbd aria-hidden="true">Ctrl K</kbd>
+            </button>
             <button
               type="button"
               className="top-icon"
               onClick={() => navigate("notifications")}
               aria-label="알림센터"
+              aria-current={page === "notifications" ? "page" : undefined}
             >
               <NavigationIcon name="bell" size={17} />
               {unread > 0 && (
@@ -136,7 +165,7 @@ export default function AppLayout({
                 title={`${name} 님`}
                 onClick={() => navigate("profile")}
               >
-                {name} 님
+                <span className="workspace-member-name">{name} 님</span>
               </button>
             )}
             <button type="button" className="logout-top" onClick={onLogout}>
@@ -145,12 +174,26 @@ export default function AppLayout({
           </div>
         </header>
         <div className="main-body workspace-body">
-          <div className="workspace-main">
+          <div id="workspace-content" className="workspace-main" tabIndex={-1}>
             {typeof children === "function" ? children(dashboardRail) : children}
           </div>
           {rail}
         </div>
       </main>
+      {menuOpen && (
+        <Modal title="메뉴" onClose={() => setMenuOpen(false)}>
+          <div className="workspace-menu-dialog">
+            <WorkspaceMenu groups={menuGroups} currentKey={currentKey} onNavigate={navigate} />
+          </div>
+        </Modal>
+      )}
+      {searchOpen && (
+        <WorkspaceSearch
+          groups={groups}
+          onClose={() => setSearchOpen(false)}
+          onNavigate={navigate}
+        />
+      )}
     </div>
   );
 }

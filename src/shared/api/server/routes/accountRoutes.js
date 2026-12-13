@@ -1,20 +1,37 @@
 import { revokeBrowserPush, restoreBrowserPush } from "../../../notifications/browserPush";
 import { unsupported } from "../unsupportedFeature";
-import { client, request } from "../serverConnection";
+import { client, openMemberSession, request } from "../serverConnection";
 import {
   clearMemberSession,
-  storeMemberSession,
+  getMemberSession,
   isMemberRemembered,
   requireMemberId,
+  storeMemberSession,
 } from "../memberSession";
-export async function accountRoutes({ path, route, method, body }) {
+import { isUuid } from "../../../lib/identifiers";
+
+const recoveryRoutes = new Map([
+  ["/api/auth/recovery/find-id", "/auth/find-id"],
+  ["/api/auth/recovery/send-code", "/auth/password/send-code"],
+  ["/api/auth/recovery/verify-code", "/auth/password/verify-code"],
+  ["/api/auth/recovery/reset", "/auth/password/reset"],
+]);
+
+export async function accountRoutes({ path, route, method, body, options }) {
+  if (method === "POST" && recoveryRoutes.has(route))
+    return request(recoveryRoutes.get(route), {
+      method,
+      body,
+      member: false,
+      signal: options.signal,
+    });
   if (route === "/device/token" && method === "POST") return request(route, { method, body });
   if (path === "/api/social/code" && method === "POST") {
     const { provider, token, code, redirectUri, state, rememberMe } = body ?? {};
     if (provider === "GOOGLE" && token)
-      return storeMemberSession(await client.socialLogin({ provider, token }), rememberMe);
+      return openMemberSession(await client.socialLogin({ provider, token }), rememberMe);
     if (["KAKAO", "NAVER"].includes(provider) && code && redirectUri && state)
-      return storeMemberSession(
+      return openMemberSession(
         await client.socialLogin({ provider, code, redirectUri, state }),
         rememberMe,
       );
@@ -22,8 +39,12 @@ export async function accountRoutes({ path, route, method, body }) {
   }
   if (path === "/api/signup" && method === "POST") return client.signup(body);
   if (path === "/api/login" && method === "POST") {
-    const id = await client.login({ memberName: body.id, memberPassword: body.password });
-    return storeMemberSession(id, body.rememberMe);
+    const result = await client.login({
+      memberName: body.id.trim(),
+      memberPassword: body.password,
+      keepLoggedIn: Boolean(body.rememberMe),
+    });
+    return openMemberSession(result, body.rememberMe);
   }
   if (path === "/api/me" && method === "GET") {
     let profile;
@@ -36,14 +57,34 @@ export async function accountRoutes({ path, route, method, body }) {
       }
       throw error;
     }
+    if (!isUuid(profile?.memberId)) throw new Error("서버 회원 정보 응답이 올바르지 않습니다.");
+    const session = getMemberSession();
+    if (session && session.id !== profile.memberId) {
+      storeMemberSession(
+        profile.memberId,
+        isMemberRemembered(),
+        session.accessToken ? session : undefined,
+        session.sessionId,
+      );
+    }
     restoreBrowserPush(profile.memberId).catch(() => {});
-    return storeMemberSession(profile.memberId, isMemberRemembered());
+    return { id: profile.memberId };
   }
   if (path === "/api/logout" && method === "POST") {
-    await revokeBrowserPush(requireMemberId(), (body) =>
-      request("/device/token", { method: "POST", body }),
-    );
-    clearMemberSession();
+    try {
+      await revokeBrowserPush(requireMemberId(), (body) =>
+        request("/device/token", { method: "POST", body }),
+      );
+    } finally {
+      const refreshToken = getMemberSession()?.refreshToken;
+      clearMemberSession();
+      if (refreshToken)
+        await request("/auth/logout", {
+          method: "POST",
+          member: false,
+          body: { refreshToken },
+        }).catch(() => {});
+    }
     return null;
   }
   if (path === "/api/me" && method === "DELETE") {
