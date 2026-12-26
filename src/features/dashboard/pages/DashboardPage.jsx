@@ -13,7 +13,7 @@ import { getMonthlyPaymentSummary } from "../../payments/api/paymentsApi";
 import { formatWon, getTodayDate } from "../../../shared/lib/format";
 import ServiceBadge from "../../subscriptions/components/ServiceBadge";
 import MonthlySpendingChart from "../../../shared/components/charts/MonthlySpendingChart";
-export default function DashboardPage({ navigate, railSlot }) {
+export default function DashboardPage({ navigate, railSlot, savedId = null }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -122,6 +122,11 @@ export default function DashboardPage({ navigate, railSlot }) {
   }, []);
   const displayAmount = (value) => (value == null ? "—" : formatWon(value));
   const currentSubscriptions = data?.subscriptions?.filter((item) => isBillableStatus(item.status));
+  // The subscription just saved from a receipt goes first so it is visible in the short list.
+  const savedSubscription = savedId && currentSubscriptions?.find((item) => item.id === savedId);
+  const listedSubscriptions = savedSubscription
+    ? [savedSubscription, ...currentSubscriptions.filter((item) => item !== savedSubscription)]
+    : currentSubscriptions;
   const count = data?.expense?.subscriptionCount ?? currentSubscriptions?.length;
   const month = getTodayDate().slice(0, 7);
   const history = Array.isArray(data?.report?.history) ? data.report.history : [];
@@ -143,6 +148,11 @@ export default function DashboardPage({ navigate, railSlot }) {
           ＋ 구독 등록
         </button>
       </div>
+      {savedSubscription && (
+        <p className="feature-note" role="status">
+          {savedSubscription.name} 구독을 저장했습니다. 아래 목록 맨 위에서 확인할 수 있어요.
+        </p>
+      )}
       {error && (
         <div>
           <p className="error" role="alert">
@@ -222,7 +232,7 @@ export default function DashboardPage({ navigate, railSlot }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {(currentSubscriptions || []).slice(0, 8).map((x) => (
+                  {(listedSubscriptions || []).slice(0, 8).map((x) => (
                     <tr key={x.id}>
                       <td>
                         <span className="service-name">

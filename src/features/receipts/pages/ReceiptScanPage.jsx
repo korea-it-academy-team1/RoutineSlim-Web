@@ -24,7 +24,6 @@ export default function ReceiptScanPage({ navigate }) {
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
   const pending = useRef(false);
   const server = getApiConfig().mode === "server-dev";
   const subscriptions = useApiResource(server && form ? "/api/v1/subscriptions" : null);
@@ -53,7 +52,6 @@ export default function ReceiptScanPage({ navigate }) {
     setResult(null);
     setForm(null);
     setError("");
-    setSaved(false);
     if (!next) return;
     if (
       !/\.(jpe?g|png|pdf)$/i.test(next.name) ||
@@ -76,7 +74,6 @@ export default function ReceiptScanPage({ navigate }) {
     setError("");
     setForm(null);
     setResult(null);
-    setSaved(false);
     try {
       const data = await scanReceipt(file);
       if (!data || typeof data !== "object")
@@ -98,7 +95,7 @@ export default function ReceiptScanPage({ navigate }) {
   }
   async function handleSaveSubmit(event) {
     event.preventDefault();
-    if (pending.current || saved || (server && !Array.isArray(subscriptions.data))) return;
+    if (pending.current || (server && !Array.isArray(subscriptions.data))) return;
     const categoryId = Number(form.categoryId),
       amount = Number(form.amount);
     if (
@@ -118,7 +115,7 @@ export default function ReceiptScanPage({ navigate }) {
     setBusy("save");
     setError("");
     try {
-      await saveSubscriptionFromReceipt(
+      const saved = await saveSubscriptionFromReceipt(
         {
           name: form.name.trim(),
           categoryId,
@@ -134,7 +131,7 @@ export default function ReceiptScanPage({ navigate }) {
         existing?.id,
       );
       window.dispatchEvent(new Event("routineslim:subscriptions"));
-      setSaved(true);
+      navigate("dashboard", existing?.id ?? saved?.id ?? null);
     } catch (err) {
       setError(err.message || "구독 등록에 실패했습니다.");
     } finally {
@@ -158,14 +155,6 @@ export default function ReceiptScanPage({ navigate }) {
         <p className="error" role="alert">
           {error}
         </p>
-      )}
-      {saved && (
-        <div className="receipt-card" role="status">
-          <h2>구독 정보가 저장되었습니다.</h2>
-          <button className="primary" onClick={() => navigate("subscriptions")}>
-            구독 목록 보기
-          </button>
-        </div>
       )}
       <div className="receipt-grid">
         <form className="receipt-card" onSubmit={handleScanSubmit} aria-busy={busy === "scan"}>
@@ -198,7 +187,7 @@ export default function ReceiptScanPage({ navigate }) {
           {form && (
             <form onSubmit={handleSaveSubmit} aria-busy={busy === "save"}>
               <p>인식 결과가 정확한지 확인해주세요. 결제 주기는 월간으로 제안됩니다.</p>
-              <fieldset disabled={Boolean(busy) || saved} className="receipt-fields">
+              <fieldset disabled={Boolean(busy)} className="receipt-fields">
                 <label>
                   서비스명
                   <input

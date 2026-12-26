@@ -130,3 +130,19 @@ it("keeps recorded charges, upcoming payments, and overdue unrecorded amounts se
   expect(screen.getByText("11월 청구 기록 합계 · 29,700원")).toBeTruthy();
   expect(screen.getByText("2026-11-05까지 청구 기록 없음 · 3,000원 별도")).toBeTruthy();
 });
+
+it("shows the subscription saved from a receipt first", async () => {
+  const others = Array.from({ length: 8 }, (_, index) => ({
+    ...subscription,
+    id: `other-${index}`,
+    name: `다른 구독 ${index}`,
+  }));
+  apiRequest.mockImplementation(async (path) => {
+    if (path === "/api/v1/subscriptions")
+      return [...others, { ...subscription, id: "saved", name: "넷플릭스" }];
+    return { history: [] };
+  });
+  render(<DashboardPage navigate={() => {}} savedId="saved" />);
+  await screen.findByText("넷플릭스 구독을 저장했습니다.", { exact: false });
+  expect(screen.getAllByRole("row")[1].textContent).toContain("넷플릭스");
+});
