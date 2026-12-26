@@ -85,9 +85,11 @@ export default function MonthlyReportPage({ navigate }) {
                 ? "이전 달의 기록이 없어 지출을 비교할 수 없습니다."
                 : resourceData.difference === 0
                   ? "지난달과 지출이 같아요."
-                  : resourceData.difference < 0
-                    ? `지난달보다 ${formatWon(-resourceData.difference)} 줄었어요.`
-                    : `지난달보다 ${formatWon(resourceData.difference)} 늘었어요.`}
+                  : month === getTodayDate().slice(0, 7)
+                    ? `아직 이번 달이 끝나지 않았어요. 지금까지 지난달보다 ${formatWon(Math.abs(resourceData.difference))} ${resourceData.difference < 0 ? "적어요" : "많아요"}.`
+                    : resourceData.difference < 0
+                      ? `지난달보다 ${formatWon(-resourceData.difference)} 줄었어요.`
+                      : `지난달보다 ${formatWon(resourceData.difference)} 늘었어요.`}
             </h2>
             <p>
               이미 저장된 청구 기록은 구독을 해지해도 남습니다. 예상 구독료는 앞으로 낼 금액을

@@ -74,6 +74,26 @@ function ServiceMark({ brand }) {
       return null;
   }
 }
+// Longer marks such as TVING are drawn as SVG text so they shrink to fit any badge size.
+function TextMark({ text }) {
+  if (text.length < 3) return text;
+  return (
+    <svg viewBox="0 0 32 32" width="100%" height="100%" focusable="false" aria-hidden="true">
+      <text
+        x="16"
+        y="16"
+        fill="currentColor"
+        fontSize={Math.min(13, 44 / text.length)}
+        textAnchor="middle"
+        dominantBaseline="central"
+        textLength="25"
+        lengthAdjust="spacingAndGlyphs"
+      >
+        {text}
+      </text>
+    </svg>
+  );
+}
 export default function ServiceBadge({ name = "", icon, background }) {
   const catalog = useServiceCatalog(true);
   const label = String(name || "").trim();
@@ -90,9 +110,15 @@ export default function ServiceBadge({ name = "", icon, background }) {
     >
       {icon ||
         entry?.icon ||
-        (brand
-          ? brand.mark || <ServiceMark brand={brand.brand} />
-          : Array.from(label)[0]?.toUpperCase() || "S")}
+        (brand ? (
+          brand.mark ? (
+            <TextMark text={brand.mark} />
+          ) : (
+            <ServiceMark brand={brand.brand} />
+          )
+        ) : (
+          Array.from(label)[0]?.toUpperCase() || "S"
+        ))}
     </span>
   );
 }
