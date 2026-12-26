@@ -204,7 +204,7 @@ export default function App() {
       content = <ReceiptScanPage navigate={navigate} />;
       break;
     case "dashboard":
-      content = (railSlot) => <DashboardPage {...props} railSlot={railSlot} />;
+      content = (railSlot) => <DashboardPage {...props} savedId={route.id} railSlot={railSlot} />;
       break;
     case "subscriptions":
       content = (

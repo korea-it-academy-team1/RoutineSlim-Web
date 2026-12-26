@@ -36,7 +36,7 @@ it("uploads multipart image, edits the draft, and only saves after confirmation"
     expect(screen.getByRole("button", { name: "확인하고 구독 등록" }).disabled).toBe(false),
   );
   fireEvent.click(screen.getByRole("button", { name: "확인하고 구독 등록" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("저장되었습니다"));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("dashboard", "saved"));
   expect(apiRequest).toHaveBeenLastCalledWith(
     "/api/v1/subscriptions",
     expect.objectContaining({
@@ -51,8 +51,6 @@ it("uploads multipart image, edits the draft, and only saves after confirmation"
       }),
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "구독 목록 보기" }));
-  expect(navigate).toHaveBeenCalledWith("subscriptions");
 });
 it("rejects unsupported and oversized files without a request", () => {
   render(<ReceiptScanPage />);
@@ -93,7 +91,8 @@ it("updates a matching account subscription using the app's next billing date", 
     })
     .mockResolvedValueOnce([{ id: "existing", name: "넷플릭스", status: "active" }])
     .mockResolvedValueOnce({ id: "existing" });
-  render(<ReceiptScanPage />);
+  const navigate = vi.fn();
+  render(<ReceiptScanPage navigate={navigate} />);
   choose();
   fireEvent.click(screen.getByRole("button", { name: "영수증 인식하기" }));
   const save = await screen.findByRole("button", { name: "확인하고 기존 구독 갱신" });
@@ -109,4 +108,5 @@ it("updates a matching account subscription using the app's next billing date", 
       }),
     ),
   );
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("dashboard", "existing"));
 });
