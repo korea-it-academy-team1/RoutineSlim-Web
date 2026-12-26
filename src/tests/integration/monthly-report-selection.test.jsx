@@ -57,3 +57,22 @@ it("shows amounts and category colors for the selected bar without losing later 
     await within(decemberDetails).findByText("선택한 달의 결제 기록이 없습니다."),
   ).toBeTruthy();
 });
+
+it("does not present an unfinished month as a final decrease", async () => {
+  apiRequest.mockImplementation(async (path) => ({
+    total: 1000,
+    previousTotal: 5000,
+    difference: -4000,
+    hasPrevious: true,
+    paymentCount: 1,
+    history: [{ month: path.slice(-7), amount: 1000 }],
+    categories: [],
+  }));
+
+  render(<MonthlyReportPage />);
+  expect(
+    await screen.findByText("아직 이번 달이 끝나지 않았어요. 지금까지 지난달보다 4,000원 적어요."),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("결산 월"), { target: { value: "2026-11" } });
+  expect(await screen.findByText("지난달보다 4,000원 줄었어요.")).toBeTruthy();
+});
